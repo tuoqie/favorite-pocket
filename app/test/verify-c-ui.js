@@ -39,7 +39,8 @@ function launch() {
   assert(fs.existsSync(exe));
   try {
     for (const step of suite==='baseline'?['run']:['run','restart']) {
-      const child = spawnSync(exe,[__filename],{cwd:path.resolve(__dirname,'..'),env:{...env,UI_STEP:step},windowsHide:true,timeout:90000,encoding:'utf8'});
+      const args = ['--user-data-dir='+env.POCKET_TEST_USER_DATA_DIR, __filename];
+      const child = spawnSync(exe,args,{cwd:path.resolve(__dirname,'..'),env:{...env,UI_STEP:step},windowsHide:true,timeout:90000,encoding:'utf8'});
       if (child.error) throw child.error;
       assert.equal(child.status,0,child.stderr + child.stdout);
       assert(fs.existsSync(path.join(evidence,step+'.ok')));
@@ -67,6 +68,15 @@ async function verify(win, root) {
     assert(!frame.isEmpty());
     fs.writeFileSync(path.join(dest,step+'-'+name+'.png'),frame.toPNG());
   };
+  // 两个独立进程都必须使用本次测试的持久化目录。
+  const profile = path.join(root,'profile');
+  const sessionDir = path.join(profile,'session');
+  const app = require('electron').app;
+  assert.equal(path.relative(profile,app.getPath('userData')),'');
+  assert.equal(path.relative(sessionDir,app.getPath('sessionData')),'');
+  assert(win.webContents.session.isPersistent());
+  assert.equal(path.relative(sessionDir,win.webContents.session.getStoragePath()),'');
+  assert.equal(win.webContents.getURL(),require('node:url').pathToFileURL(path.resolve(__dirname,'../src/renderer/index.html')).href);
   const boot = await js('window.pocketBridge.getBootstrap()');
   assert.equal(boot.envInfo.envMode,'test');
   assert.equal(boot.envInfo.isolated,true);
