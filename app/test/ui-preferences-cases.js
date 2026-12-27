@@ -5,10 +5,13 @@ const fs=require('node:fs');
 const path=require('node:path');
 module.exports=async ({js,step,win,act,select,scroll,wait,delay,log,position,shot})=>{
   const file=path.join(process.env.UI_EVIDENCE,'preferred.json');
-  const stored=()=>js("['wide','single'].map(mode=>localStorage.getItem('pocket.detailRatio.'+mode))");
+  const stored=()=>{
+    const settings=JSON.parse(fs.readFileSync(path.join(process.env.POCKET_TEST_DATA_DIR,'settings.json'),'utf8'));
+    return [settings.detailRatioWide,settings.detailRatioSingle];
+  };
   const saved=step==='restart' ? JSON.parse(fs.readFileSync(file,'utf8')) : null;
   if (step==='restart') {
-    assert.deepEqual(await stored(),saved.stored,'重开后必须读回原来的双栏和单栏比例');
+    assert.deepEqual(stored(),saved.stored,'重开后必须读回原来的双栏和单栏比例');
     await select(29);
   }
   const wideLayout='.shell.is-zoomed .split-layout';
@@ -51,10 +54,15 @@ module.exports=async ({js,step,win,act,select,scroll,wait,delay,log,position,sho
   const compact=await measure(singleLayout,'t01');
   await act('toggle-zoom');
   await ready(wideLayout+' .detail-split');
-  const current={wide,compact,stored:await stored()};
-  assert(current.stored.every(value=>Number(value)>0 && Number(value)<1),JSON.stringify(current));
-  if (step==='run') fs.writeFileSync(file,JSON.stringify(current));
-  else {
+  const current={wide,compact,stored:stored()};
+  assert(current.stored.every(value=>Number.isFinite(value) && value>0 && value<1),JSON.stringify(current));
+  assert(Math.abs(wide.ratio-current.stored[0])<.02 && Math.abs(compact.ratio-current.stored[1])<.02,
+    '两个模式的实际高度应与设置文件内各自的比例一致');
+  if (step==='run') {
+    fs.writeFileSync(file,JSON.stringify(current));
+    // 重开时一个旧值过时、另一个消失，均不能改变已保存的应用设置。
+    await js("localStorage.setItem('pocket.detailRatio.wide','0.71');localStorage.removeItem('pocket.detailRatio.single')");
+  } else {
     assert.deepEqual(current.stored,saved.stored,'切换布局不得改变分隔条偏好');
     assert(Math.abs(saved.wide.ratio-wide.ratio)<.02 && Math.abs(saved.compact.ratio-compact.ratio)<.02,
       JSON.stringify({saved,current}));

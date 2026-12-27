@@ -706,6 +706,12 @@ class PocketStore {
     }
     const createdOrUpdated = [];
     const needSummarizeIds = [];
+    // 先保留已有编号和整批指定编号，避免自动编号抢占后面才传入的任务。
+    const reservedIds = new Set(this.tasks.map(task => task.id));
+    for (const raw of arr) {
+      if (raw?.id) reservedIds.add(String(raw.id));
+    }
+    let collision = 0;
 
     for (const raw of arr) {
       if (!raw || typeof raw !== 'object') continue;
@@ -795,7 +801,13 @@ class PocketStore {
         raw.forceSummarize !== true
       );
 
-      const id = existing ? existing.id : (raw.id ? String(raw.id) : `task-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`);
+      let id = existing ? existing.id : (raw.id ? String(raw.id) : '');
+      if (!id) {
+        const base = `task-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+        id = base;
+        while (reservedIds.has(id)) id = `${base}-${++collision}`;
+        reservedIds.add(id);
+      }
 
       let incomingImageUrls = Array.isArray(raw.imageUrls)
         ? raw.imageUrls.map((u, idx) => this.materializeImageIfDataUrl(u, `${id}-${idx + 1}`)).filter(Boolean)
