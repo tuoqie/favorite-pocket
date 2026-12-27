@@ -1,6 +1,8 @@
 #Requires -Version 7.4
 # Run only on an unpacked snapshot in the disposable Windows job. Never launch the installed copy.
 $ErrorActionPreference = 'Stop'
+# Node emits UTF-8 even when the Windows console uses a legacy code page.
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $PSNativeCommandUseErrorActionPreference = $true
 $src = (Get-Item -LiteralPath "$PSScriptRoot\..\..").FullName
 $work = Join-Path $env:RUNNER_TEMP 'fp-build'
@@ -12,19 +14,21 @@ foreach ($path in '.git', 'data', 'release', 'app/node_modules', 'app/python/run
 New-Item -ItemType Directory -Path $work, $homeDir | Out-Null
 Set-Location -LiteralPath "$src\app"
 
-# The hosted runner has preinstalled tools. Prove a missing tool stops setup, then expose only the prerequisites.
+# Probe setup with each prerequisite missing from PATH. The absolute interpreter only runs the probe.
+$node = (Get-Command node.exe).Source
 $python = (Get-Command python.exe).Source
-$nodeDir = Split-Path (Get-Command node.exe).Source
-$gitDir = Split-Path (Get-Command git.exe).Source
-$system = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
-$env:Path = $system
+$git = (Get-Command git.exe).Source
+$env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
 if (Get-Command node.exe, npm.cmd, python.exe, git.exe -ErrorAction SilentlyContinue) { throw 'Unexpected global tools' }
-$PSNativeCommandUseErrorActionPreference = $false
-$missing = & $python -I -B -X utf8 scripts/setup-windows.py --check 2>&1
-if ($LASTEXITCODE -ne 1 -or "$missing" -notmatch 'node\.exe') { throw "Missing Node.js not detected: $missing" }
-$PSNativeCommandUseErrorActionPreference = $true
-$env:Path = "$nodeDir;$(Split-Path $python);$gitDir;$system"
-Write-Host 'Missing Node.js rejected. Using only declared tool directories and Windows.'
+foreach ($tool in $node, $python, $git) {
+    $name = Split-Path -Leaf $tool
+    $PSNativeCommandUseErrorActionPreference = $false
+    $missing = & $python -I -B -X utf8 scripts/setup-windows.py --check 2>&1
+    $PSNativeCommandUseErrorActionPreference = $true
+    if ($LASTEXITCODE -ne 1 -or !"$missing".Contains($name)) { throw "Expected missing $name, got: $missing" }
+    Write-Host "Missing $name correctly rejected"
+    $env:Path = "$(Split-Path $tool);$env:Path"
+}
 node -p "process.version+' '+process.arch"
 python -I -B -c "import sys, venv, pip; print(sys.implementation.name, sys.version, sys.maxsize > 2**32)"
 git --version
@@ -38,6 +42,7 @@ $env:NPM_CONFIG_CACHE = "$work\npm-cache"
 $env:NPM_CONFIG_REGISTRY = 'https://registry.npmjs.org/'
 $env:NPM_CONFIG_REPLACE_REGISTRY_HOST = 'always'
 $env:NPM_CONFIG_UPDATE_NOTIFIER = 'false'
+$env:NPM_CONFIG_IF_PRESENT = 'false'
 $env:PIP_CONFIG_FILE = 'NUL'
 npm.cmd --version
 Copy-Item -LiteralPath 'package.json', 'package-lock.json' -Destination $prep
@@ -117,14 +122,17 @@ assert.equal(call.ffmpeg, path.join(root, 'python/Scripts/ffmpeg-tas/ffmpeg.exe'
 $target = Join-Path $dest '收藏口袋.exe'
 $link = Join-Path $homeDir '收藏口袋.lnk'
 if (Test-Path -LiteralPath $link) { throw 'Shortcut already exists' }
-$shell = New-Object -ComObject WScript.Shell
-$shortcut = $shell.CreateShortcut($link)
-$shortcut.TargetPath = $target
+# WScript.Shell rejects characters outside the Windows code page. The Shell link object supports Unicode.
+New-Item -ItemType File -Path $link | Out-Null
+$shortcut = (New-Object -ComObject Shell.Application).NameSpace($homeDir).ParseName('收藏口袋.lnk').GetLink
+$shortcut.Path = $target
 $shortcut.WorkingDirectory = $dest
-$shortcut.IconLocation = "$target,0"
-$shortcut.Save()
-$check = $shell.CreateShortcut($link)
-if (!(Test-Path -LiteralPath $target -PathType Leaf) -or $check.TargetPath -ne $target -or
-    $check.WorkingDirectory -ne $dest -or ($check.IconLocation -replace ',\s*0$', '') -ne $target -or
+$shortcut.SetIconLocation($target, 0)
+$shortcut.Save($link)
+$check = (New-Object -ComObject Shell.Application).NameSpace($homeDir).ParseName('收藏口袋.lnk').GetLink
+$icon = ''
+$index = $check.GetIconLocation([ref]$icon)
+if (!(Test-Path -LiteralPath $target -PathType Leaf) -or $check.Path -ne $target -or
+    $check.WorkingDirectory -ne $dest -or $icon -ne $target -or $index -ne 0 -or
     $check.Arguments -or (Test-Path -LiteralPath "$dest\data")) { throw 'Installed shortcut or data location invalid' }
 Write-Host 'PASS first install: embedded Python, FFmpeg and shortcut verified. Daily launch excluded.'
