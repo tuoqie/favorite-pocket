@@ -75,7 +75,8 @@ function childEnvironment(home, temp = home, root = process.env.POCKET_TEST_SAND
 }
 
 function createTestSandbox() {
-  const temp = fs.realpathSync(os.tmpdir());
+  // 展开 Windows 临时目录的 8.3 短名，让 Git 和运行时校验使用同一条真实路径。
+  const temp = fs.realpathSync.native(os.tmpdir());
   if (/(?:^|[\\/])(?:data|release|backups|runtime|\.pi|\.codex)(?:[\\/]|$)/i.test(temp)) {
     throw new Error('TEST_TEMP_FORBIDDEN 临时目录位于受保护路径。');
   }
