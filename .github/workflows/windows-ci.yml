@@ -45,7 +45,29 @@ jobs:
         shell: pwsh
         run: python -I -B -X utf8 app/scripts/setup-windows.py --install --install-hook
 
-      - name: Run the isolated full test suite
+      - name: Run the full isolated suite and build a fresh candidate
         shell: pwsh
         working-directory: app
-        run: npm.cmd test
+        run: |
+          if (Test-Path -Path '../release/.staging-*') { throw 'Stale candidate in checkout' }
+          # pack runs npm test before it creates the candidate.
+          npm.cmd run pack
+
+      - name: Verify the packaged application after restart
+        shell: pwsh
+        working-directory: app
+        run: |
+          $stages = @(Get-ChildItem -LiteralPath '../release' -Directory -Force -Filter '.staging-*')
+          if ($stages.Count -ne 1) { throw 'Expected exactly one new candidate' }
+          $exe = Join-Path $stages[0].FullName '收藏口袋-win32-x64\收藏口袋.exe'
+          npm.cmd run test:staged -- $exe
+
+      - name: Test isolated safety windows
+        shell: pwsh
+        working-directory: app
+        run: npm.cmd run test:safety:window
+
+      - name: Test UI save and restart
+        shell: pwsh
+        working-directory: app
+        run: npm.cmd run test:ui
