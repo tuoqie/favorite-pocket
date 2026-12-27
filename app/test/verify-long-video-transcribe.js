@@ -2174,7 +2174,7 @@ test('17. 生产作业登记退出清理补证：runPythonAudioTranscribe 登记
         try { process.kill(pid); } catch {}
       }
     }
-    fs.rmSync(root, { recursive: true, force: true });
+    return fs.promises.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
   });
 
   fs.writeFileSync(treePyPath, String.raw`# -*- coding: utf-8 -*-
