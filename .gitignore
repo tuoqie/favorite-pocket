@@ -1,0 +1,75 @@
+# ==========================================
+# 凭据、Cookie、密钥与本地私密配置（严禁入库）
+# ==========================================
+.env
+.env.*
+!.env.example
+auth.json
+settings.json
+*.local.json
+config/local.json
+config/*.local.*
+*cookie*
+*cookies*
+*secret*
+*credential*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+
+# ==========================================
+# 个人真实数据、同步账本、运行态与备份
+# ==========================================
+/data/
+**/data/
+/backups/
+**/backups/
+runtime/
+tasks.json
+douyin-sync.json
+endpoint.json
+inbox/
+processed/
+
+# ==========================================
+# 打包构建产物与第三方依赖
+# ==========================================
+/release/
+node_modules/
+dist/
+build/
+out/
+
+# ==========================================
+# 日志、缓存、数据库与音视频临时文件
+# ==========================================
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.sqlite
+*.sqlite3
+*.db
+*.tmp
+*.tmp.*
+*.mp3
+*.mp4
+*.wav
+*.m4a
+pocket_asr_*/
+
+# ==========================================
+# 操作系统与编辑器杂项
+# ==========================================
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

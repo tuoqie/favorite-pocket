@@ -1,0 +1,18 @@
+SQLite 3.50.4
+
+The SQLite source code is in the public domain.  No license is required
+to use, copy, modify, or distribute it.
+
+The SQLite project offers the following blessing as an alternative for
+jurisdictions where public-domain dedication is difficult to recognize:
+
+  May you do good and not evil.
+  May you find forgiveness for yourself and forgive others.
+  May you share freely, never taking more than you give.
+
+Official source and copyright statement:
+https://www.sqlite.org/copyright.html
+
+CPython source snapshot used for the Windows build:
+https://github.com/python/cpython-source-deps/tree/sqlite-3.50.4.0
+

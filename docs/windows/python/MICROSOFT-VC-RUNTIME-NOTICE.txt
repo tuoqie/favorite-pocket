@@ -1,0 +1,69 @@
+Microsoft Visual C++ Runtime Notice
+===================================
+
+Included files
+--------------
+
+This Windows x64 package includes the following unmodified files from the
+official CPython 3.13.7 Windows embeddable package:
+
+* python/Scripts/vcruntime140.dll
+* python/Scripts/vcruntime140_1.dll
+
+These files are Microsoft Distributable Code. They are not licensed under the
+MIT License that applies to the application's own source code.
+
+Source and applicable notices
+-----------------------------
+
+The files were obtained as part of the official CPython archive named
+python-3.13.7-embeddable-amd64.zip. The Python license and the additional
+conditions for this Windows binary build are reproduced without modification
+at:
+
+  licenses/docs/windows/python/PYTHON-3.13.7-EMBEDDABLE-LICENSE.txt
+
+The corresponding CPython 3.13.7 upstream notice is available at:
+
+  https://github.com/python/cpython/blob/v3.13.7/PC/crtlicense.txt
+
+Microsoft's redistribution guidance and the Visual Studio 2022 distributable
+file list are available at:
+
+  https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files
+  https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
+  https://visualstudio.microsoft.com/license-terms/vs2022-cruntime/
+
+Conditions stated by the CPython Windows notice
+-----------------------------------------------
+
+The CPython notice states that redistribution of the Windows binary build of
+the Python interpreter complies with the Microsoft agreement provided that
+the distributor does not:
+
+* alter copyright, trademark, or patent notices in Microsoft Distributable
+  Code;
+* use Microsoft trademarks to imply Microsoft authorship or endorsement;
+* distribute Microsoft Distributable Code for use outside Microsoft operating
+  systems, run-time technologies, or application platforms; or
+* include Microsoft Distributable Code in malicious, deceptive, or unlawful
+  programs.
+
+It also states that further distributors must require distributors and end
+users to agree to terms that protect Microsoft Distributable Code at least as
+much as Microsoft's own requirements.
+
+This notice identifies the included files and points to the governing
+materials. It does not grant additional rights, replace the complete terms,
+or determine whether a particular distributor is eligible to redistribute
+Microsoft Distributable Code. A distributor must review and comply with the
+terms that apply to its distribution before publishing the package.
+
+中文说明
+--------
+
+本 Windows x64 成品包含官方 CPython 3.13.7 Windows 嵌入包中的
+vcruntime140.dll 和 vcruntime140_1.dll。两份文件在本包中保持原样，
+不适用本应用自有代码的 MIT 许可证。完整 Python 许可及 Windows 二进制附加
+条件位于上述包内相对路径。继续分发时，应保留完整材料，并按 CPython 随附
+条件及实际适用的微软条款办理。本说明只记录来源和条件，不额外授予分发权。

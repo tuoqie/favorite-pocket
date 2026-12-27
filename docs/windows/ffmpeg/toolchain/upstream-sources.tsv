@@ -1,0 +1,5 @@
+path	upstream_ref	upstream_path	git_blob_sha1	source_url
+originals/gcc-16.2.0/COPYING.RUNTIME	releases/gcc-16.2.0	COPYING.RUNTIME	e1b3c69c179dfaff5744ea4bf853e6b0d90c9ef9	https://github.com/gcc-mirror/gcc/blob/releases/gcc-16.2.0/COPYING.RUNTIME
+originals/gcc-16.2.0/COPYING3	releases/gcc-16.2.0	COPYING3	94a9ed024d3859793618152ea559a168bbcbb5e2	https://github.com/gcc-mirror/gcc/blob/releases/gcc-16.2.0/COPYING3
+originals/mingw-w64-38da246f8/COPYING.MinGW-w64-runtime.txt	38da246f8	COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt	776d5f1034240f6dae0ce59d592f9c6f4ad29e7d	https://github.com/mingw-w64/mingw-w64/blob/38da246f8/COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt
+originals/mingw-w64-38da246f8/winpthreads-COPYING	38da246f8	mingw-w64-libraries/winpthreads/COPYING	3507701238b798b1ddbf4d5ffe16f285f4458963	https://github.com/mingw-w64/mingw-w64/blob/38da246f8/mingw-w64-libraries/winpthreads/COPYING

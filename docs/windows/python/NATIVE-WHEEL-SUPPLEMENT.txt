@@ -1,0 +1,45 @@
+Native Python wheel supplement
+
+The main third-party notice set supplies the license text for each Python
+package.  This supplement records native code incorporated inside selected
+wheels and material not fully represented by the package-level license alone.
+
+1. cffi 2.1.1 (Windows x64)
+   _cffi_backend.cp313-win_amd64.pyd contains libffi-derived Windows x86/x64
+   sources.  See CFFI-BUNDLED-LIBFFI-MIT.txt.
+
+2. cryptography 51.0.1 (Windows x64 abi3)
+   The upstream project documents its Windows wheel as statically linked and
+   the binary identifies OpenSSL 4.1.1.  See OPENSSL-4.1.1-LICENSE.txt.
+   Corresponding source archive:
+   https://files.pythonhosted.org/packages/e5/a7/3c9b78fd33e9c264b88fb9233dba784eb3516c892386b404f93e4cb5c68b/cryptography-51.0.1.tar.gz
+   SHA-256: 1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483
+
+3. aiohttp 3.14.4
+   The wheel includes llhttp-derived code.  Its MIT license is already present
+   in the main notice set as aiohttp's vendor/llhttp/LICENSE and is not
+   duplicated here.
+
+4. imageio-ffmpeg 0.8.2
+   The wheel contains an FFmpeg executable.  FFmpeg notices and corresponding
+   source obligations are handled by the separate FFmpeg materials and are not
+   duplicated here.
+
+5. pydantic-core 2.50.5, tiktoken 0.14.0, and cryptography 51.0.1
+   These wheels contain statically linked Rust crates.  The wheel archives do
+   not contain a complete generated third-party notice for those crates.  See
+   RUST-STATIC-DEPENDENCIES-STATUS.txt for the verification boundary.
+
+6. PyYAML 6.0.4
+   yaml/_yaml.cp313-win_amd64.pyd contains the libyaml version string 0.2.6,
+   and PyYAML's source packaging script builds libyaml as a static library.
+   See LIBYAML-0.2.6-LICENSE.txt.  Upstream source:
+   https://github.com/yaml/libyaml/tree/0.2.6
+
+7. Other inspected native wheels
+   charset-normalizer 3.4.3, frozenlist 1.8.0, multidict 6.9.1,
+   propcache 0.5.4, regex 2026.12.2, and yarl 1.25.1 contain native extension
+   modules.  No separately packaged native DLL was found in those wheel
+   archives.  This file does not assert that compiler-generated or statically
+   linked code is absent when the wheel provides no component manifest.
+

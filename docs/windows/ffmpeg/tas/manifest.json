@@ -1,0 +1,61 @@
+{
+  "schema": "tas-ffmpeg/manifest/1",
+
+  "_readme": [
+    "Machine-readable identity of this FFmpeg build. Both nelux and",
+    "TheAnimeScripter should assert against it at startup.",
+    "There is NO --build-suffix: nelux's bundled libraries and TAS's",
+    "ffmpeg_shared libraries share file names, so whichever loads first in a",
+    "process serves both. That is safe ONLY while they are the same build.",
+    "Assert av_version_info and soname_majors; fail loudly on mismatch."
+  ],
+
+  "ffmpeg": {
+    "version": "9.0.2",
+    "tag": "n9.0.2",
+    "commit": "946fcce07b6dcd0331c8cc609192aeff5e1924f8",
+    "tarball_sha256": "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e",
+    "extra_version": "tas"
+  },
+
+  "av_version_info": "9.0.2-tas",
+
+  "soname_majors": {
+    "avcodec": 63,
+    "avdevice": 63,
+    "avfilter": 12,
+    "avformat": 63,
+    "avutil": 61,
+    "swresample": 7,
+    "swscale": 10
+  },
+
+  "platform": { "os": "windows", "arch": "x86_64" },
+
+  "licensing": {
+    "spdx": "GPL-2.0-or-later",
+    "gpl": true,
+    "version3": false,
+    "nonfree": false,
+    "note": "GPL because libx264 and libx265 are linked. --enable-version3 is deliberately NOT set; see flags/ffmpeg.flags."
+  },
+
+  "provenance": {
+    "versions_lock_sha256": "1514aa935bbae19426f03be537e79c31decd06e4529101f1869df09a833ac840",
+    "configure_command": "share/tas-ffmpeg/configure-command.txt",
+    "config_header": "share/tas-ffmpeg/config.h",
+    "corresponding_source": "tas-ffmpeg-9.0.2-corresponding-source.tar.xz"
+  },
+
+  "artifacts_sha256": {
+      "bin/avcodec-63.dll": "e264b3e8cfa22e597430c0522b04beab3443e4efeed7634e42732eca2bbb803c",
+      "bin/avdevice-63.dll": "3f91a935ff31070721ed081562f2e0d7267555c6755e97c1f4be6a829a788641",
+      "bin/avfilter-12.dll": "974945bb589f022e653a37fd3ddc35558136f73c9f2f1a71fc72e9e02022251e",
+      "bin/avformat-63.dll": "6cf97347d655b17e8fea71402fc2c4098bb719b593fc027b912eb38c9d06a9ed",
+      "bin/avutil-61.dll": "e734d82811cfe51e454afa9f39b37cbd828e4cc63276eb12137edc2b8cf98d73",
+      "bin/ffmpeg.exe": "fda77f758f63fed98b9b0a26613371a068b4bcc692cbb3a94a7e0a4ee7e57699",
+      "bin/ffprobe.exe": "2dfc9fb9d34c30ee0d68d14a8357b8dc624f97645d851a564fb7bab55d520c53",
+      "bin/swresample-7.dll": "887bb4a13798235789ed2ad13487f105a803f3c0e9ee066ea0a387e72d1f7e48",
+      "bin/swscale-10.dll": "621589a4a409716b81fe7d12b202e02660b71d135c5cbc95c8717c75be8c0403"
+    }
+}

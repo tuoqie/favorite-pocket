@@ -1,0 +1,6 @@
+# Preserve bytes covered by the Windows notice manifest on checkout.
+/LICENSE -text
+/THIRD_PARTY.md -text
+/docs/THIRD_PARTY_*.csv -text
+/docs/third-party/** -text
+/docs/windows/** -text

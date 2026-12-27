@@ -1,0 +1,39 @@
+CPython 3.13.7 Windows embeddable package (64-bit)
+
+Official binary:
+https://www.python.org/ftp/python/3.13.7/python-3.13.7-embeddable-amd64.zip
+SHA-256: e201b2da753a88c1af29d87f9f48af4d64a0fc8522a204ae672bd2c382496701
+
+CPython is licensed under the Python Software Foundation License Version 2.
+The complete license and the additional conditions included in this exact
+Windows binary are supplied as PYTHON-3.13.7-EMBEDDABLE-LICENSE.txt.  The
+CPython executables, DLLs, extension modules, and standard-library archive are
+redistributed unmodified.  This application adds third-party packages and
+changes python313._pth to add Lib\site-packages and enable import site.  It does
+not claim that those additions are part of CPython or endorsed by the Python
+Software Foundation.
+
+The following components were identified from the exact archive, its embedded
+license, binary version resources/strings, and CPython 3.13.7 build metadata.
+
+Component              Version / revision                     License material
+---------------------  -------------------------------------  ----------------
+bzip2 / libbzip2       1.0.8                                  BZIP2-1.0.8-LICENSE.txt
+Expat                  2.7.1                                  EXPAT-2.7.1-COPYING.txt
+HACL*                  CPython 3.13.7 vendored snapshot        HACL-STAR-MIT.txt
+libffi                 3.4.4                                  LIBFFI-3.4.4-LICENSE.txt
+mpdecimal              4.0.0                                  MPDECIMAL-4.0.0-COPYRIGHT.txt
+OpenSSL                3.0.16                                 OPENSSL-3.0.16-LICENSE.txt
+SQLite                 3.50.4 (CPython tag 3.50.4.0)          SQLITE-3.50.4-PUBLIC-DOMAIN.txt
+XZ Utils / liblzma     5.2.5                                  XZ-5.2.5-COPYING.txt
+zlib                   1.3.1                                  ZLIB-1.3.1-LICENSE.txt
+mimalloc               2.1.2 (vendored in CPython)            MIMALLOC-2.1.2-LICENSE.txt
+Microsoft VC runtime   14.42.34438.0                          MICROSOFT-VC-RUNTIME-NOTICE.txt
+
+The archive does not contain Tcl/Tk, IDLE, pip, or the Python documentation.
+
+No component listed above imposes a general obligation to publish this
+application's source code.  The included licenses and notices must remain with
+binary redistributions.  If CPython itself is modified, the PSF license also
+requires a brief summary of the changes.
+

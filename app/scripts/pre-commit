@@ -1,0 +1,133 @@
+#!/bin/sh
+
+# 收藏口袋提交门禁。
+# 测试 Git 暂存区的独立快照，避免未暂存改动混入结果，也不改动工作目录。
+set -u
+# 首次启动 Node 前移除预加载。测试仍只认暂存快照。
+unset NODE_OPTIONS NODE_PATH NODE_V8_COVERAGE NODE_EXTRA_CA_CERTS ELECTRON_RUN_AS_NODE
+unset NPM_CONFIG_NODE_OPTIONS npm_config_node_options
+
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+  echo "[PRE-COMMIT-BLOCKED] 无法确定 Git 项目目录。" >&2
+  exit 1
+}
+
+if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+  echo "[PRE-COMMIT-BLOCKED] 未找到 Node.js 或 npm，测试没有执行。" >&2
+  exit 1
+fi
+
+if ! node -e '
+  const fs = require("node:fs");
+  const { spawnSync } = require("node:child_process");
+  const file = process.argv[1];
+  const staged = spawnSync("git", ["show", ":app/scripts/check-local-hook.js"], { encoding: "utf8" });
+  const clean = raw => String(raw).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  if (staged.status !== 0 || clean(staged.stdout) !== clean(fs.readFileSync(file, "utf8"))) process.exit(1);
+' "$repo_root/app/scripts/check-local-hook.js"; then
+  echo "[PRE-COMMIT-BLOCKED] 提交检查程序未完整暂存，未运行工作区脚本。" >&2
+  exit 1
+fi
+if ! node "$repo_root/app/scripts/check-local-hook.js" --staged "$repo_root/app"; then
+  echo "[PRE-COMMIT-BLOCKED] 本机钩子或暂存模板不一致，请先按提示同步。" >&2
+  exit 1
+fi
+
+if [ ! -d "$repo_root/app/node_modules" ]; then
+  echo "[PRE-COMMIT-BLOCKED] 缺少 app/node_modules，无法离线运行提交前测试。" >&2
+  exit 1
+fi
+
+tmp_base=${TMPDIR:-${TEMP:-${TMP:-}}}
+if [ -z "$tmp_base" ] || [ ! -d "$tmp_base" ]; then
+  echo "[PRE-COMMIT-BLOCKED] 未找到可用的系统临时目录。" >&2
+  exit 1
+fi
+
+gate_root=$(mktemp -d "$tmp_base/favorite-pocket-precommit-XXXXXX") || {
+  echo "[PRE-COMMIT-BLOCKED] 无法建立提交前测试目录。" >&2
+  exit 1
+}
+snapshot="$gate_root/snapshot"
+mkdir -p "$snapshot"
+dependency_link="$snapshot/app/node_modules"
+
+cleanup_gate() {
+  if [ -e "$dependency_link" ]; then
+    node -e '
+      const fs = require("node:fs");
+      const target = process.argv[1];
+      const stat = fs.lstatSync(target);
+      if (!stat.isSymbolicLink()) process.exit(22);
+      fs.unlinkSync(target);
+    ' "$dependency_link" || {
+      echo "[PRE-COMMIT-WARN] 依赖目录连接未能安全移除，已保留临时目录：$gate_root" >&2
+      return
+    }
+  fi
+  case "$(basename "$gate_root")" in
+    favorite-pocket-precommit-??????) rm -rf -- "$gate_root" ;;
+    *) echo "[PRE-COMMIT-WARN] 临时目录名称异常，已跳过清理：$gate_root" >&2 ;;
+  esac
+}
+trap cleanup_gate EXIT HUP INT TERM
+
+echo "[PRE-COMMIT] 正在导出 Git 暂存区并运行完整离线测试..."
+if ! git checkout-index --all --prefix="$snapshot/"; then
+  echo "[PRE-COMMIT-BLOCKED] 无法导出 Git 暂存区，提交已停止。" >&2
+  exit 1
+fi
+
+if [ ! -f "$snapshot/app/package.json" ]; then
+  echo "[PRE-COMMIT-BLOCKED] 暂存区缺少 app/package.json，提交已停止。" >&2
+  exit 1
+fi
+
+# 首次提交隔离改造前，只暂存文档会取到仍能读取个人账号的旧测试。先检查，再运行。
+if [ ! -f "$snapshot/app/src/main/env-config.js" ] ||
+   [ ! -f "$snapshot/app/test/verify-env-isolation.js" ] ||
+   ! node -e '
+     const fs = require("node:fs");
+     const root = process.argv[1];
+     const pkg = JSON.parse(fs.readFileSync(root + "/package.json", "utf8"));
+     const core = fs.readFileSync(root + "/test/verify-all.js", "utf8");
+     if (!pkg.scripts?.test?.startsWith("node scripts/run-isolated.js check ") ||
+         !pkg.scripts.test.includes("verify-env-isolation.js") ||
+         Object.keys(pkg.scripts).some(key => /^(pre|post)/.test(key)) ||
+         !core.includes("resolveRuntimeEnvConfig")) process.exit(1);
+   ' "$snapshot/app"; then
+  echo "[PRE-COMMIT-BLOCKED] 暂存区缺少隔离检查，未运行旧测试。请先完整暂存隔离改动。" >&2
+  exit 1
+fi
+if ! git cat-file -e HEAD:app/src/main/env-config.js 2>/dev/null &&
+   ! git diff --quiet -- app/src/main/ai-engine.js app/src/main/douyin-sync.js app/src/main/video-transcriber.js; then
+  echo "[PRE-COMMIT-BLOCKED] 首次提交隔离改动时有未暂存的账号或网络隔离代码，测试未运行。" >&2
+  exit 1
+fi
+
+# 依赖目录体积很大且不进入 Git。临时快照只连接已安装依赖，不复制也不修改它。
+if ! node -e '
+  const fs = require("node:fs");
+  fs.symlinkSync(process.argv[1], process.argv[2], "junction");
+' "$repo_root/app/node_modules" "$dependency_link"; then
+  echo "[PRE-COMMIT-BLOCKED] 无法为暂存区快照连接本地依赖，提交已停止。" >&2
+  exit 1
+fi
+
+export NODE_PATH="$repo_root/app/node_modules"
+export NPM_CONFIG_CACHE="$gate_root/npm-cache"
+export NPM_CONFIG_UPDATE_NOTIFIER=false
+export NPM_CONFIG_AUDIT=false
+export NPM_CONFIG_OFFLINE=true
+export NPM_CONFIG_IF_PRESENT=false
+export POCKET_ENV=test
+export POCKET_ISOLATED_MODE=1
+
+if (cd "$snapshot/app" && npm --ignore-scripts test); then
+  echo "[PRE-COMMIT-PASS] 暂存区完整测试通过。"
+  exit 0
+else
+  status=$?
+  echo "[PRE-COMMIT-BLOCKED] 暂存区测试失败，提交已停止。" >&2
+  exit "$status"
+fi

@@ -1,0 +1,40 @@
+{
+  "name": "favorite-pocket-desktop",
+  "productName": "收藏口袋",
+  "version": "1.0.0",
+  "description": "收藏之间 · 拉链口袋 — 屏幕右侧常驻悬浮待办与 AI 总结小组件",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "check": "node scripts/run-isolated.js check",
+    "test:core": "node scripts/run-isolated.js verify-all.js",
+    "test:favorites": "node scripts/run-isolated.js favorites images",
+    "test:isolation": "node scripts/run-isolated.js verify-env-isolation.js",
+    "test:safety": "node scripts/run-isolated.js safety",
+    "test:safety:window": "node scripts/run-isolated.js window",
+    "test:ui": "node scripts/run-isolated.js ui",
+    "test:pack": "node scripts/run-isolated.js pack",
+    "test:retry": "node scripts/run-isolated.js retry",
+    "test:staged": "node scripts/run-isolated.js staged",
+    "test": "node scripts/run-isolated.js check verify-all.js verify-env-isolation.js safety pack retry favorites images rollback guards access",
+    "test:access": "node scripts/run-isolated.js access",
+    "pack": "node scripts/pack-portable.js",
+    "demo:retry": "node scripts/run-isolated.js demo",
+    "test:rollback": "node scripts/run-isolated.js rollback",
+    "test:guards": "node scripts/run-isolated.js guards"
+  },
+  "keywords": [
+    "todo",
+    "favorites",
+    "desktop-widget",
+    "pi-ai",
+    "codex"
+  ],
+  "author": "tuoqie",
+  "license": "MIT",
+  "dependencies": {
+    "@earendil-works/pi-ai": "^1.8.0",
+    "electron": "^45.6.1"
+  }
+}

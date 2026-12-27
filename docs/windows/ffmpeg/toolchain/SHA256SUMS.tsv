@@ -1,0 +1,5 @@
+path	bytes	sha256
+originals/gcc-16.2.0/COPYING.RUNTIME	3324	9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74
+originals/gcc-16.2.0/COPYING3	35147	8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903
+originals/mingw-w64-38da246f8/COPYING.MinGW-w64-runtime.txt	12155	1db8da07b436c68833c0673ffee3d9fcb2526047f3820b81661865dfedc79a1f
+originals/mingw-w64-38da246f8/winpthreads-COPYING	2883	63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177

@@ -1,0 +1,40 @@
+Rust static-dependency verification boundary
+
+The following binary wheels contain Rust code and do not ship a complete
+third-party notice generated from the final linked binary:
+
+  cryptography 51.0.1
+  pydantic-core 2.50.5
+  tiktoken 0.14.0
+
+The corresponding source archives provide Cargo.lock for cryptography and
+pydantic-core, while tiktoken's source archive provides Cargo.toml but no
+Cargo.lock.  Cargo lockfiles describe the dependency resolution used by a
+source tree, but they can include build-only and target-specific packages and
+do not by themselves prove the exact set linked into a particular Windows
+wheel.  Conversely, printable crate paths in a compiled binary do not prove
+that every linked crate has been found.
+
+Source archives verified for this review:
+
+cryptography 51.0.1
+https://files.pythonhosted.org/packages/e5/a7/3c9b78fd33e9c264b88fb9233dba784eb3516c892386b404f93e4cb5c68b/cryptography-51.0.1.tar.gz
+SHA-256: 1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483
+
+pydantic-core 2.50.5
+https://files.pythonhosted.org/packages/fb/63/0ceb815a7762576027ce388544c573d440574f95afb1302a2496b96db548/pydantic_core-2.50.5.tar.gz
+SHA-256: 1e740886083ff95530d694e6a3f09ed914bcf92a496d16acd307c6c3484fc36d
+
+tiktoken 0.14.0
+https://files.pythonhosted.org/packages/66/62/167a842aa0429d45f5e797354fd4343a96f6043d67d0513c675c7b8d36e6/tiktoken-0.14.0.tar.gz
+SHA-256: 231dec90efcdccf1b565a1416107736f1e09b1a08fe736ef9d6363e626d03874
+
+This notice is intentionally not a claim that all Rust attribution obligations
+have been discharged.  A release that requires a complete legal inventory
+should obtain a link-time or upstream-generated notice for the exact wheel
+artifacts, including copyright notices and any upstream NOTICE files.  Merely
+including the MIT and Apache-2.0 boilerplate once is not a substitute for the
+copyright notices required by each MIT-licensed crate.
+
+For the supplemental notices and separate evidence categories, see
+rust/README.md, rust/INDEX.csv and rust/std/INDEX.csv relative to this file.
