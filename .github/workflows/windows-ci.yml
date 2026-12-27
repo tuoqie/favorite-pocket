@@ -71,3 +71,50 @@ jobs:
         shell: pwsh
         working-directory: app
         run: npm.cmd run test:ui
+
+  first-install:
+    name: First install from source ZIP (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Download the exact commit without a Git checkout
+        shell: pwsh
+        env:
+          READ_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'pocket.zip'
+          if (Test-Path -LiteralPath $zip) { throw 'Source archive already exists' }
+          $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/zipball/$env:GITHUB_SHA"
+          Invoke-WebRequest -Uri $uri -Headers @{Authorization = "Bearer $env:READ_TOKEN"} -OutFile $zip
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.19.0
+          architecture: x64
+          package-manager-cache: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.7
+          architecture: x64
+
+      - name: Verify the ZIP and follow the first-install guide
+        shell: pwsh
+        run: |
+          Set-Location -LiteralPath $env:RUNNER_TEMP
+          if (Test-Path -LiteralPath 'pocket-src') { throw 'Source directory already exists' }
+          python -I -B -X utf8 -c @'
+          import os, zipfile
+          with zipfile.ZipFile('pocket.zip') as archive:
+              if archive.comment.decode('ascii') != os.environ['GITHUB_SHA']:
+                  raise SystemExit('ZIP commit mismatch')
+              print('Verified source ZIP', archive.comment.decode('ascii'))
+              archive.extractall('pocket-src')
+          '@
+          if ($LASTEXITCODE -ne 0) { throw 'Source extraction failed' }
+          $roots = @(Get-ChildItem -LiteralPath 'pocket-src' -Force)
+          if ($roots.Count -ne 1 -or !$roots[0].PSIsContainer) { throw 'Unexpected ZIP layout' }
+          & (Join-Path $roots[0].FullName '.github/scripts/first-install.ps1')
