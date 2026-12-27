@@ -23,11 +23,17 @@ const {
   verifyTestEndpoint
 } = require('../scripts/test-sandbox');
 
+// 干净 Windows 主机首次加载 PowerShell 可能较慢，仍须在上限内完成真实子进程验证。
+const POWERSHELL_TIMEOUT_MS = 60_000;
+const LOCK_RELEASE_TIMEOUT_MS = 10_000;
+
 function execFileAsync(bin, args) {
   return new Promise((resolve, reject) => {
     const childEnv = childEnvironment(os.homedir(), os.tmpdir());
     if (bin === 'python') args = ['-I', '-S', '-X', 'utf8', ...args];
-    execFile(bin, args, { windowsHide: true, timeout: 18000, encoding: 'utf8', env: childEnv }, (err, stdout, stderr) => {
+    if (bin === 'powershell.exe') args = ['-NonInteractive', ...args];
+    const timeout = bin === 'powershell.exe' ? POWERSHELL_TIMEOUT_MS : 18000;
+    const child = execFile(bin, args, { windowsHide: true, timeout, encoding: 'utf8', env: childEnv }, (err, stdout, stderr) => {
       if (err) {
         err.stdout = stdout;
         err.stderr = stderr;
@@ -35,6 +41,7 @@ function execFileAsync(bin, args) {
       }
       resolve({ stdout, stderr });
     });
+    child.stdin?.end();
   });
 }
 
@@ -570,19 +577,35 @@ function expectThrowsCode(fn, expectedCode, msg) {
         // 启动一个短生命周期 PowerShell 子进程，以 FileShare::None 真实在 OS 内核层锁住 tasks.json
         const { spawn } = require('child_process');
         const psLockScript = `
-          $f = [IO.File]::Open(${JSON.stringify(lockStore.tasksFile)}, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
-          Write-Output "LOCKED_READY"
-          [Console]::In.ReadLine() | Out-Null
-          $f.Close()
+          $ErrorActionPreference = 'Stop'
+          $f = [IO.File]::Open($env:TEST_LOCK_FILE, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+          try {
+            [Console]::Out.WriteLine('LOCKED_READY')
+            [Console]::Out.Flush()
+            [void][Console]::In.ReadLine()
+          } finally { $f.Dispose() }
         `;
+        const lockEnvVars = childEnvironment(os.homedir(), os.tmpdir());
+        lockEnvVars.TEST_LOCK_FILE = lockStore.tasksFile;
         const locker = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psLockScript], {
+          env: lockEnvVars,
           windowsHide: true,
           stdio: ['pipe', 'pipe', 'pipe']
         });
-
+        const closed = new Promise(resolve => locker.once('close', (code, signal) => resolve({ code, signal })));
+        let pipeError, result;
+        locker.stdin.on('error', err => { pipeError = err; });
+        let lockError = '';
+        locker.stderr.setEncoding('utf8').on('data', text => {
+          lockError = (lockError + text).slice(-512);
+        });
         try {
           await new Promise((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error('等待 OS 文件独占锁就绪超时')), 6000);
+            const timer = setTimeout(() => reject(new Error('等待 OS 文件独占锁就绪超时')), POWERSHELL_TIMEOUT_MS);
+            closed.then(({ code, signal }) => {
+              clearTimeout(timer);
+              reject(new Error(`文件锁未就绪即退出 code=${code} signal=${signal} ${lockError.trim()}`));
+            });
             let out = '';
             locker.stdout.on('data', (d) => {
               out += d.toString('utf8');
@@ -604,16 +627,24 @@ function expectThrowsCode(fn, expectedCode, msg) {
           assert(['EPERM', 'EBUSY', 'EACCES'].includes(realOsWriteErr.code), `应返回真实 OS 写拒绝错误码 (EPERM/EBUSY/EACCES)，实际: ${realOsWriteErr.code}`);
           assert.strictEqual(fs.existsSync(path.join(simWorkspace, 'data')), false, 'OS 写入失败后严禁回退创建根目录 data/');
         } finally {
-          try { locker.stdin.write('\n'); locker.stdin.end(); } catch {}
-          await new Promise((r) => {
-            locker.once('exit', r);
-            setTimeout(() => { try { locker.kill(); } catch {} r(); }, 1500);
-          });
-          const intactAfterLock = JSON.parse(fs.readFileSync(lockStore.tasksFile, 'utf8'));
-          assert.strictEqual(intactAfterLock.length, 1);
-          assert.strictEqual(intactAfterLock[0].id, 'locked-original-record', 'OS 写入失败后原有 tasks.json 数据必须毫发无损');
-          cleanupOwnedIsolatedTempDirs(lockEnv);
+          // kill 只发出终止请求。等到 close 才能复查文件，避免清理时的 EBUSY 覆盖最初的错误。
+          locker.stdin.end('\n');
+          const stop = setTimeout(() => locker.kill(), LOCK_RELEASE_TIMEOUT_MS);
+          const deadline = require('node:timers/promises').setTimeout(2 * LOCK_RELEASE_TIMEOUT_MS, null, { ref: false });
+          result = await Promise.race([closed, deadline]);
+          clearTimeout(stop);
+          if (!result) {
+            locker.unref();
+            for (const stream of locker.stdio) stream.destroy();
+          }
         }
+        assert(result, '锁进程终止后仍未收到关闭事件，停止复查文件');
+        if (pipeError) throw pipeError;
+        assert(result.code === 0 && !locker.killed, `锁进程异常退出 code=${result.code} signal=${result.signal} killed=${locker.killed}`);
+        const intactAfterLock = JSON.parse(fs.readFileSync(lockStore.tasksFile, 'utf8'));
+        assert.strictEqual(intactAfterLock.length, 1);
+        assert.strictEqual(intactAfterLock[0].id, 'locked-original-record', 'OS 写入失败后原有 tasks.json 数据必须毫发无损');
+        cleanupOwnedIsolatedTempDirs(lockEnv);
       }
     );
 
@@ -1026,18 +1057,19 @@ function expectThrowsCode(fn, expectedCode, msg) {
           }));
           const missingDevEpFile = path.join(simWorkspace, 'runtime', 'dev-not-running', 'endpoint.json');
 
-          const expectPushRejected = async (label, bin, args, regex) => {
-            let combinedOut = '';
-            let exitedZero = false;
-            try {
-              await execFileAsync(bin, args);
-              exitedZero = true;
-            } catch (err) {
-              combinedOut = `${err.stdout || ''}\n${err.stderr || ''}`;
-            }
-            assert.strictEqual(exitedZero, false, `${label} 必须拒绝发送并以非 0 退出`);
+          const checkRejection = (label, err, regex) => {
+            assert(err.code === 1 && !err.killed && !err.signal,
+              `${label} 子进程异常 code=${err.code} killed=${err.killed} signal=${err.signal}`);
+            const combinedOut = `${err.stdout || ''}\n${err.stderr || ''}`;
             assert(regex.test(combinedOut), `${label} 错误提示不匹配（期望匹配 ${regex}，实际输出: ${combinedOut}）`);
           };
+          // 即使超时前打印了预期提示，也不算正常拒绝。下面继续执行两个真实工具。
+          assert.throws(() => checkRejection('超时反例', { code: 1, killed: true, stdout: '拒绝' }, /拒绝/), /子进程异常/);
+          const expectPushRejected = (label, bin, args, regex) =>
+            assert.rejects(execFileAsync(bin, args), err => {
+              checkRejection(label, err, regex);
+              return true;
+            }, `${label} 必须拒绝发送并以非 0 退出`);
 
           // 5.1 拦截正式保护端口（17890）与区间外端口（例如 18999）与外部非本机地址
           await expectPushRejected(
