@@ -84,7 +84,8 @@ test('legacy PATH fallback remains available when no managed runtime is installe
 
 test('portable bundle uses only its own Python and FFmpeg even when other runtimes exist', t => {
   const { root } = fixture(t);
-  const folder = path.join(root, '中文 含空格');
+  // Windows 的临时目录可能使用 8.3 短名，正常包样本应使用真实路径。
+  const folder = path.join(fs.realpathSync.native(root), '中文 含空格');
   const app = path.join(folder, 'resources', 'app');
   const scriptPath = path.join(app, 'src', 'main', 'transcribe-audio.py');
   const execPath = path.join(folder, '收藏口袋.exe');
