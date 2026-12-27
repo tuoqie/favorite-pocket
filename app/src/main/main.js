@@ -824,7 +824,10 @@ function registerIpcHandlers() {
     if (patch && patch.douyinSync && douyinSync) {
       douyinSync.onSettingsUpdated();
     }
-    broadcastState('settings');
+    // 分隔条已在当前窗口即时调整，整页重绘会打断键盘焦点和双击。
+    const keys = Object.keys(patch || {});
+    const ratiosOnly = keys.length > 0 && keys.every(key => key === 'detailRatioWide' || key === 'detailRatioSingle');
+    if (!ratiosOnly) broadcastState('settings');
     return store.getPublicSettings();
   });
 

@@ -122,6 +122,7 @@ module.exports = async function verifyDividerCases({ win, js, wait, delay, shot,
   };
 
   await wait(`Boolean(document.querySelector('.detail-split') && document.querySelector('.detail-reading') && document.querySelector('.note-card'))`);
+  const preferences = () => js("pocketBridge.getBootstrap().then(({settings:s})=>[s.detailRatioWide,s.detailRatioSingle])");
   const initial = await getLayout();
   assert(initial, '双栏长内容详情应渲染可调整区域');
   assert(initial.reading.height >= MIN_READING_HEIGHT - HEIGHT_TOLERANCE, '首次打开时阅读区不应小于 120px');
@@ -132,6 +133,22 @@ module.exports = async function verifyDividerCases({ win, js, wait, delay, shot,
   assert(initial.split.ariaValueNow, '分隔线应提供当前尺寸值');
   await shot('divider-default-long');
   await log('divider-default-long', { initial, initialRatio });
+
+  async function reload() {
+    const didReload = new Promise(resolve => win.webContents.once('did-finish-load', resolve));
+    win.webContents.reloadIgnoringCache();
+    await didReload;
+    win.webContents.send('pocket:host-command', { action: 'open-drawer' });
+    await wait("document.querySelector('.shell.is-open .detail-split') && !document.querySelector('.drawer').getAnimations().length");
+  }
+
+  // 只有旧版偏好时应按模式接续，后续重置不能被残留旧值覆盖。
+  await js("localStorage.setItem('pocket.detailRatio.wide','0.42');localStorage.setItem('pocket.detailRatio.single','0.57')");
+  await reload();
+  assert.deepEqual(await preferences(), [0.42, 0.57], '旧版单栏和双栏比例应迁入应用设置');
+  const imported = await getLayout();
+  assert(Math.abs(imported.reading.height / (imported.reading.height + imported.note.height) - 0.42) < 0.02);
+  log('divider-migrated', await preferences());
 
   const dragDown = await dragDivider(90);
   assert(dragDown.after.reading.height > dragDown.before.reading.height + 40, '真实鼠标向下拖动应增大阅读区');
@@ -150,9 +167,12 @@ module.exports = async function verifyDividerCases({ win, js, wait, delay, shot,
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Down' });
   win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Down' });
   await delay(80);
+  win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Down' });
+  win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Down' });
+  await delay(80);
   const afterKeyboard = await getLayout();
   log('divider-keyboard', {before:splitForKeyboard.reading.height, after:afterKeyboard.reading.height});
-  assert(afterKeyboard.reading.height > splitForKeyboard.reading.height, '分隔线获得焦点后向下方向键应增大阅读区');
+  assert(afterKeyboard.reading.height > splitForKeyboard.reading.height + 18, '连续两次方向键都应增大阅读区');
   assert.equal(await evaluate(`() => document.activeElement?.classList.contains('detail-split')`), true, '键盘调整后焦点应保留在分隔线上');
 
   const beforeReset = await getLayout();
@@ -168,6 +188,10 @@ module.exports = async function verifyDividerCases({ win, js, wait, delay, shot,
   const resetRatio = afterReset.reading.height / (afterReset.reading.height + afterReset.note.height);
   assert(resetRatio >= 0.55 && resetRatio <= 0.65, `双击应恢复长内容默认比例，实际为 ${resetRatio.toFixed(3)}`);
   await log('divider-double-click-reset', { beforeReset, afterReset, resetRatio });
+  await reload();
+  assert.deepEqual(await preferences(), [null, 0.57], '双击仅重置当前模式，重载不得复活旧偏好');
+  const reset = await getLayout();
+  assert(Math.abs(reset.reading.height - afterReset.reading.height) < HEIGHT_TOLERANCE, '重载后应保留默认布局');
 
   await evaluate(`() => {
     document.querySelector('.detail-reading').scrollTop = 0;
@@ -241,11 +265,7 @@ module.exports = async function verifyDividerCases({ win, js, wait, delay, shot,
     compactRestoredRatio
   });
 
-  const didReload = new Promise(resolve => win.webContents.once('did-finish-load', resolve));
-  win.webContents.reloadIgnoringCache();
-  await didReload;
-  win.webContents.send('pocket:host-command', { action: 'open-drawer' });
-  await wait(`Boolean(document.querySelector('.shell.is-open .detail-split'))`);
+  await reload();
   const wideAfterReload = await getLayout();
   const wideAfterReloadRatio = wideAfterReload.reading.height / (wideAfterReload.reading.height + wideAfterReload.note.height);
   assert(Math.abs(wideAfterReloadRatio - preferredRatio) <= 0.03, '重新加载后应保留双栏偏好');
@@ -349,10 +369,10 @@ module.exports = async function verifyDividerCases({ win, js, wait, delay, shot,
   await log('divider-pointer-outside', { outside, recoveryAfterOutside });
 
   for (const abort of ['pointercancel','lostpointercapture','blur']) {
-    const stored = await js("localStorage.getItem('pocket.detailRatio.wide')");
+    const stored = await preferences();
     const {before, after} = await dragDivider(48, {abort});
     assert(Math.abs(before.reading.height-after.reading.height)<2, abort);
-    assert.equal(await js("localStorage.getItem('pocket.detailRatio.wide')"),stored);
+    assert.deepEqual(await preferences(),stored,abort);
     log('abort-'+abort,{before:before.reading.height,after:after.reading.height,stored});
   }
   const recoveryAfterCancel = await dragDivider(45);

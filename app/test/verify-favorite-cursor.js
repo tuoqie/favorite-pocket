@@ -2,6 +2,7 @@
 require('../scripts/test-sandbox').assertTestSandbox();
 
 const test = require('node:test');
+const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { sample, range, id } = require('./favorite-sample');
 
@@ -165,4 +166,53 @@ test('错页漏掉 10 条且顶部又加 113 条，重扫跨轮仍按收藏原�
   const actual = s.store.getSnapshot().tasks.map(t => t.videoId).filter(v => expected.includes(v));
   assert.equal(s.queued.length, 263);
   assert.deepEqual(actual, expected);
+});
+
+function repeatTaskIdCandidate(t) {
+  const now = Date.now();
+  const bytes = crypto.randomBytes;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(crypto, 'randomBytes', (size, ...args) =>
+    size === 3 && !args.length ? Buffer.alloc(3, 0xab) : bytes(size, ...args));
+  return `task-${now}-ababab`;
+}
+
+test('批量收藏与已有任务撞号，重开后笔记、总结和删除仍各自独立', async t => {
+  const s = sample(t, 30);
+  await s.start();
+  repeatTaskIdCandidate(t);
+  const [old] = s.store.ingestTasks({ title: '已有任务' }).items;
+  s.reopen();
+  s.rows.unshift(...range(1000, 120));
+  assert.equal((await s.manager.syncNow()).syncedCount, 120);
+  t.mock.reset();
+  assert.equal(s.queued.length, 120);
+  assert.equal(new Set([old.id, ...s.queued]).size, 121);
+
+  const video = n => s.store.tasks.find(task => task.videoId === id(n));
+  const first = video(1000).id;
+  s.store.saveNote(first, '第一条笔记');
+  s.store.applyAiSummaryResult(video(1001).id, { summary: '第二条总结' });
+  assert.equal(s.store.deleteTask(video(1002).id), true);
+  s.reopen();
+  assert.equal(video(1000).note.text, '第一条笔记');
+  assert.equal(video(1001).summary, '第二条总结');
+  assert.equal(video(1002), undefined);
+  assert.equal(s.store.tasks.find(task => task.id === old.id).title, '已有任务');
+  const again = s.store.ingestTasks({ videoId: id(1000) }, 'douyin-cli');
+  assert.equal(again.items[0].id, first);
+  assert.equal(s.store.tasks.length, 10 + 1 + 120 - 1);
+});
+
+test('自动编号给同批后面的指定编号让位，重复指定仍更新原任务', t => {
+  const s = sample(t);
+  const reserved = repeatTaskIdCandidate(t);
+  const { items } = s.store.ingestTasks([{ title: '自动' }, { id: reserved, title: '指定' }], 'api');
+  assert.notEqual(items[0].id, reserved);
+  assert.equal(items[1].id, reserved);
+  s.store.ingestTasks({ id: reserved, summary: '更新总结' }, 'api');
+  s.reopen();
+  assert.equal(s.store.tasks.length, 2);
+  assert.equal(s.store.tasks.find(task => task.id === reserved).summary, '更新总结');
+  assert.equal(s.store.tasks.find(task => task.id === items[0].id).title, '自动');
 });

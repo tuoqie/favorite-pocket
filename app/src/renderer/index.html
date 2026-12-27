@@ -1973,16 +1973,38 @@
       return '✦ AI 正在流式生成：' + s.slice(0, 140) + '…';
     }
 
-    // 分栏比例只属于当前环境的界面偏好，不写进任务和设置。
     const paneRatios = {};
+    const ratioFields = { wide: 'detailRatioWide', single: 'detailRatioSingle' };
     let dividerDrag = null;
     const paneMode = () => state.zoom ? 'wide' : 'single';
-    const ratioKey = mode => 'pocket.detailRatio.' + mode;
-    for (const mode of ['wide', 'single']) {
+
+    async function persistRatios(patch) {
+      if (isReadOnlyProtected()) return showToast('数据保护期间，分隔比例仅本次生效');
       try {
-        const ratio = Number(localStorage.getItem(ratioKey(mode)));
-        if (ratio > 0 && ratio < 1) paneRatios[mode] = ratio;
-      } catch {}
+        await bridge.updateSettings(patch);
+      } catch (err) {
+        // 主文件可能已保存，仅备份失败。沿用存储层给出的实际结果。
+        showToast(err?.code === 'STORE_READ_ONLY' ? (err.message || readOnlyNotice()) : '分隔比例保存异常，重新打开后请核对布局');
+      }
+    }
+
+    function restoreRatios(settings) {
+      const migrated = {};
+      for (const [mode, field] of Object.entries(ratioFields)) {
+        // 缺少设置才接续旧版偏好。显式 null 表示用户已双击恢复默认。
+        let ratio = settings?.[field];
+        if (ratio === undefined) {
+          try {
+            ratio = Number(localStorage.getItem('pocket.detailRatio.' + mode));
+          } catch {
+            continue;
+          }
+        }
+        if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) continue;
+        paneRatios[mode] = ratio;
+        if (settings?.[field] === undefined) migrated[field] = ratio;
+      }
+      if (Object.keys(migrated).length && !isReadOnlyProtected()) persistRatios(migrated);
     }
 
     function showRatio(body, ratio) {
@@ -1994,10 +2016,7 @@
       const mode = paneMode();
       paneRatios[mode] = ratio;
       showRatio(body, ratio);
-      try {
-        if (ratio) localStorage.setItem(ratioKey(mode), String(ratio));
-        else localStorage.removeItem(ratioKey(mode));
-      } catch {}
+      persistRatios({ [ratioFields[mode]]: ratio });
     }
 
     function sizeFor(split, height) {
@@ -3591,6 +3610,7 @@
         state.pinned = Boolean(boot.settings.pinned);
         state.zipperTopRatio = typeof boot.settings.zipperTopRatio === 'number' ? boot.settings.zipperTopRatio : 0.44;
       }
+      restoreRatios(boot.settings);
       applyZipperPosition();
       syncOuterShell();
       renderBody();
