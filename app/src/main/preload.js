@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('pocketBridge', {
 
   // pi-ai / Codex OAuth 连接与内部总结
   getAiStatus: () => ipcRenderer.invoke('ai:status'),
+  refreshCodexModels: () => invokeWrite('ai:refresh-codex-models'),
   startOAuthLogin: (providerId, method) => invokeWrite('ai:oauth-login', { providerId, method }),
   submitOAuthCode: (code) => invokeWrite('ai:oauth-code', code),
   cancelOAuthLogin: () => ipcRenderer.invoke('ai:oauth-cancel'),

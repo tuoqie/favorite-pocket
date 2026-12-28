@@ -835,6 +835,8 @@ function registerIpcHandlers() {
     return await aiEngine.getStatusSnapshot();
   });
 
+  handleWrite('ai:refresh-codex-models', () => aiEngine.refreshCodexModels());
+
   handleWrite('ai:oauth-login', async (_e, { providerId, method }) => {
     return await aiEngine.startOAuthLogin(providerId, method);
   });

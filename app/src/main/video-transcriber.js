@@ -1,6 +1,5 @@
 const fs = require('fs');
 const crypto = require('crypto');
-const os = require('os');
 const path = require('path');
 const { extractWorkId } = require('./douyin-url');
 const { spawn, execFile } = require('child_process');
@@ -338,29 +337,90 @@ function createProcessCrashError(message) {
 
 // 追踪活跃转写子进程与本次运行创建的托管工作目录，确保仅清理自身归属的临时目录
 const activeTranscribeJobs = new Set();
-const ownedWorkDirs = new Set();
+const ownedWorkDirs = new Map();
+const ASR_OWNER_SUFFIX = '.owner.json';
 let transcriberShuttingDown = false;
 
 function resetTranscriberShutdownState() {
   transcriberShuttingDown = false;
 }
 
+function hasExited(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0); // 只探测进程。拒绝访问等不确定情况一律保留。
+    return false;
+  } catch (err) {
+    return err.code === 'ESRCH';
+  }
+}
+
+// 强退或断电后，只回收本安装位置内有归属标记且两个进程均已结束的任务。
+function cleanupAbandonedWorkDirs(root) {
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(ASR_OWNER_SUFFIX)) continue;
+    const folder = entry.name.slice(0, -ASR_OWNER_SUFFIX.length);
+    if (!/^pocket_asr_[a-zA-Z0-9]{6}$/.test(folder)) continue;
+    const dir = path.join(root, folder);
+    const known = ownedWorkDirs.get(dir);
+    if (known) {
+      if (known.retryLater) rmDirWithRetry(dir);
+      continue;
+    }
+    try {
+      const marker = dir + ASR_OWNER_SUFFIX;
+      const stat = fs.lstatSync(marker);
+      if (!stat.isFile() || stat.size > 256) continue;
+      const job = JSON.parse(fs.readFileSync(marker, 'utf8'));
+      if (job.folder !== folder || !hasExited(job.owner) || !hasExited(job.worker)) continue;
+      const info = fs.lstatSync(dir, { throwIfNoEntry: false });
+      if (info && (!info.isDirectory() || fs.realpathSync(dir) !== dir)) continue;
+      ownedWorkDirs.set(dir, { root, marker });
+      rmDirWithRetry(dir);
+    } catch { /* 缺少可信标记或目录状态变化，保留原件。 */ }
+  }
+}
+
+// 正式安装和便携版的 data 均位于各自的应用根目录，媒体临时文件与记录分开放置。
+function createTranscriptionWorkDir(cfg) {
+  try {
+    let root = fs.realpathSync(path.dirname(cfg.dataDir));
+    for (const name of ['runtime', 'asr-temp']) {
+      root = path.join(root, name);
+      if (!fs.existsSync(root)) fs.mkdirSync(root, { mode: 0o700 });
+      if (!fs.lstatSync(root).isDirectory() || fs.realpathSync(root) !== root) {
+        throw new Error('临时目录路径异常');
+      }
+    }
+    cleanupAbandonedWorkDirs(root);
+    const dir = fs.mkdtempSync(path.join(root, 'pocket_asr_'));
+    ownedWorkDirs.set(dir, { root });
+    return dir;
+  } catch (cause) {
+    throw new Error('无法创建转写临时目录，请检查收藏口袋所在磁盘的剩余空间和目录写入权限。', { cause });
+  }
+}
+
 function rmDirWithRetry(dirPath, retries = 5, delayMs = 350) {
-  if (!dirPath) return;
-  // 严格校验临时文件归属：只能删除本次运行明确登记在 ownedWorkDirs 且位于临时目录内的 pocket_asr_* 目录
-  if (!ownedWorkDirs.has(dirPath)) return;
-  if (!isPathInsideDir(dirPath, os.tmpdir(), { allowEqual: false })) return;
-  if (!path.basename(dirPath).startsWith('pocket_asr_')) return;
+  const job = ownedWorkDirs.get(dirPath);
+  if (!job || path.dirname(dirPath) !== job.root || !path.basename(dirPath).startsWith('pocket_asr_')) return;
+  job.retryLater = false;
 
   const attempt = (left) => {
     try {
+      if (ownedWorkDirs.get(dirPath) !== job || fs.realpathSync(job.root) !== job.root) return;
       if (fs.existsSync(dirPath)) {
+        if (fs.realpathSync(dirPath) !== dirPath || !isPathInsideDir(dirPath, job.root, { allowEqual: false })) return;
         fs.rmSync(dirPath, { recursive: true, force: true });
       }
+      // 标记在媒体目录外，Python 或 Node 只清掉部分文件时仍能在下次转写回收。
+      if (job.marker) fs.rmSync(job.marker, { force: true });
       ownedWorkDirs.delete(dirPath);
     } catch {
       if (left > 0) {
         setTimeout(() => attempt(left - 1), delayMs);
+      } else {
+        job.retryLater = true;
       }
     }
   };
@@ -741,15 +801,22 @@ function runPythonAudioTranscribe({
     });
   }
   assertTranscriberWritable(envConfig);
-  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pocket_asr_'));
-  ownedWorkDirs.add(workDir);
+  const workDir = createTranscriptionWorkDir(envConfig || currentTranscriberEnvConfig);
   let proc;
   try {
     const invocation = buildPythonInvocation({ scriptPath });
+    // Windows 环境变量名不区分大小写。只覆盖本次 Python 及其 FFmpeg 子进程。
+    const childEnv = { ...process.env };
+    for (const name of Object.keys(childEnv)) {
+      if (/^(TEMP|TMP|TMPDIR)$/i.test(name)) delete childEnv[name];
+    }
     proc = spawn(invocation.executable, invocation.args, {
       windowsHide: true,
       env: {
-        ...process.env,
+        ...childEnv,
+        TEMP: workDir,
+        TMP: workDir,
+        TMPDIR: workDir,
         ...(invocation.ffmpeg ? { IMAGEIO_FFMPEG_EXE: invocation.ffmpeg } : {}),
         PYTHONIOENCODING: 'utf-8',
         ...(invocation.managed ? {
@@ -767,6 +834,16 @@ function runPythonAudioTranscribe({
   } catch (err) {
     rmDirWithRetry(workDir);
     throw err;
+  }
+  // Python 在收到 stdin 之前等待。用独占创建避免覆盖文件，标记不含链接、密钥或正文。
+  if (proc.pid) {
+    try {
+      const marker = workDir + ASR_OWNER_SUFFIX;
+      fs.writeFileSync(marker, JSON.stringify({
+        folder: path.basename(workDir), owner: process.pid, worker: proc.pid
+      }), { flag: 'wx', mode: 0o600 });
+      ownedWorkDirs.get(workDir).marker = marker;
+    } catch { /* 仍由当前作业在结束时清理。下次启动不猜测该目录的归属。 */ }
   }
   const jobRef = { proc, workDir, abortedByShutdown: false };
   activeTranscribeJobs.add(jobRef);

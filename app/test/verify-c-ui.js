@@ -27,10 +27,15 @@ function launch() {
   };
   for (const dir of [env.POCKET_TEST_DATA_DIR,env.POCKET_TEST_USER_DATA_DIR]) fs.mkdirSync(dir);
   const now = Date.now();
+  const archiveTime = Date.parse('2026-11-20T12:00:00+08:00');
+  const archiveKeywords = ['烘焙','发酵','面包','甜点'];
   const rows = Array.from({length:95},(_,i)=>{
     const n=i+1;
-    return {id:id(n), title:'模拟阅读任务 '+id(n), kind:'text', createdAt:now-n, done:n>60, completedAt:n>60?now-n:0,
-      author:'作者'+(n%2?'春':'夏'), category:'阅读', summary:n===3?'短摘要':('长篇内容模拟，阅读要点与实践方法。').repeat(60),
+    const done = n > 60;
+    const archiveKeyword = done ? archiveKeywords[(n-61)%archiveKeywords.length] : '';
+    return {id:id(n), title:(archiveKeyword ? archiveKeyword+' · ' : '')+'模拟阅读任务 '+id(n), kind:'text', createdAt:now-n,
+      done, completedAt:done?archiveTime-(n-61)*60000:0,
+      author:'作者'+(n%2?'春':'夏'), category:'阅读', summary:n===3?'短摘要':(done ? archiveKeyword+'要点与实践方法。' : '长篇内容模拟，阅读要点与实践方法。').repeat(60),
       points:n===3?[]:['从一段文字开始','位置与笔记分开验证'], transcript:n===3?'':'原话'.repeat(160), note:{text:original(n)}};
   });
   fs.writeFileSync(path.join(env.POCKET_TEST_DATA_DIR,'tasks.json'), JSON.stringify(rows));
@@ -53,6 +58,84 @@ function launch() {
   }
 }
 
+// 只在这个隔离窗口模拟订阅的返回值。选择、保存、重开走真实渲染页和主进程。
+async function verifyModelPicker({win,js,log,wait,shot,act,boot,step}) {
+  const previous = 'gpt-6.2-astra';
+  const next = 'gpt-6.3-astra';
+  if (step === 'restart') {
+    assert.equal(boot.ai.activeModelId, next);
+    log('model-reopen', { modelId: boot.ai.activeModelId });
+    return;
+  }
+  await js('pocketBridge.updateSettings({ai:{modelId:"gpt-6.2-astra"}})');
+  const ipc = win.webContents.ipc;
+  let mode = 'initial';
+  let calls = 0;
+  const status = async () => {
+    const ai = await js('pocketBridge.getBootstrap().then(b=>b.ai)');
+    const codex = ai.providers.find(p => p.id === 'openai-codex');
+    ai.connected = codex.connected = true;
+    if (mode !== 'initial') {
+      codex.fromSubscription = true;
+      codex.models = [{id:previous, name:'GPT-6.2 Astra'}];
+      if (mode !== 'removed') codex.models.push({id:next, name:'GPT-6.3 Astra'});
+      codex.recommendedModel = previous;
+      if (mode === 'empty') {
+        codex.models = [];
+        codex.recommendedModel = '';
+      }
+    }
+    return ai;
+  };
+  ipc.handle('ai:status', status);
+  ipc.handle('ai:refresh-codex-models', async () => {
+    calls++;
+    if (mode === 'initial') mode = 'updated';
+    return { ok: mode !== 'failure' };
+  });
+  try {
+    await act('open-ai');
+    await wait('!!document.querySelector(".ai-model-select")');
+    assert(await js('!!document.querySelector("[data-act=refresh-codex-models]")'), '缺少订阅模型刷新入口');
+    await wait('!!document.querySelector(".ai-model-select:not(:disabled) option[value=\\"gpt-6.3-astra\\"]")');
+    assert.equal(await js('document.querySelector(".ai-model-select").value'), previous);
+    assert.equal(calls, 1);
+    await js('document.querySelector(".ai-model-select").scrollIntoView({block:"center"})');
+    await shot('codex-catalog');
+    await js('(()=>{const el=document.querySelector(".ai-model-select");el.value="gpt-6.3-astra";el.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    await wait('pocketBridge.getBootstrap().then(b => b.ai.activeModelId === "gpt-6.3-astra")');
+    await wait('document.querySelector(".ai-model-select:not(:disabled)")?.value==="gpt-6.3-astra"');
+    await js('document.querySelector(".proxy-url-input").value="未提交的测试内容"');
+    mode = 'failure';
+    await act('refresh-codex-models');
+    await wait('document.querySelector(".model-catalog-status")?.textContent.includes("刷新失败")');
+    assert.equal(await js('document.querySelector(".ai-model-select").value'), next);
+    assert.equal(await js('document.querySelector(".proxy-url-input").value'), '未提交的测试内容');
+    mode = 'removed';
+    await act('refresh-codex-models');
+    await wait('document.querySelector(".model-catalog-status")?.textContent.includes("重新选择")');
+    assert.equal(await js('document.querySelector(".ai-model-select").value'), next);
+    assert.equal(await js('pocketBridge.getBootstrap().then(b=>b.ai.activeModelId)'), next);
+    assert.equal(calls, 3);
+    await shot('codex-unlisted');
+    mode = 'empty';
+    await act('refresh-codex-models');
+    await wait('document.querySelector(".model-catalog-status")?.textContent.includes("暂无可用")');
+    assert(await js('document.querySelector(".ai-model-select").disabled'));
+    assert.equal(await js('pocketBridge.getBootstrap().then(b=>b.ai.activeModelId)'), next);
+    mode = 'updated';
+    await act('refresh-codex-models');
+    await wait('document.querySelector(".ai-model-select:not(:disabled)")?.value==="gpt-6.3-astra"');
+    assert.equal(calls, 5);
+    log('model-picker',{calls,previous,next,preserved:true});
+    await act('cancel-panel');
+    await wait('!!document.querySelector(".note-textarea")');
+  } finally {
+    ipc.removeHandler('ai:status');
+    ipc.removeHandler('ai:refresh-codex-models');
+  }
+}
+
 async function verify(win, root) {
   const {UI_SUITE:suite,UI_STEP:step,UI_EVIDENCE:dest} = process.env;
   const js = code => win.webContents.executeJavaScript(code);
@@ -61,10 +144,31 @@ async function verify(win, root) {
     for(let i=0;i<80;i++){if(await js(code))return;await delay(50);}
     throw Error('timeout: '+code);
   };
+  const capture = async () => {
+    // 隐藏窗口刚打开时合成器可能尚未提供首帧。仅重试此错误，仍要求截图成功。
+    for (let attempt=1; ; attempt++) {
+      try {
+        return await win.webContents.capturePage();
+      } catch (error) {
+        if (error.message !== 'UnknownVizError' || attempt >= 4) throw error;
+        log('retry-frame',{attempt});
+        await delay(220);
+      }
+    }
+  };
   const shot = async name => {
-    await win.webContents.capturePage();
+    if (name.startsWith('archive-')) {
+      // 隐藏窗口的首帧可能刚开始过渡。等真实界面完成动画再取证。
+      for (let i=0; i<12; i++) {
+        await capture();
+        await delay(80);
+        if (await js('document.querySelector(".archive-space").getAnimations({subtree:true}).every(a=>a.playState!=="running")')) break;
+      }
+      assert(await js('[...document.querySelectorAll(".archive-rack .spread > *")].every(el=>getComputedStyle(el).opacity==="1")'));
+    }
+    await capture();
     await delay(160);
-    const frame = await win.webContents.capturePage();
+    const frame = await capture();
     assert(!frame.isEmpty());
     fs.writeFileSync(path.join(dest,step+'-'+name+'.png'),frame.toPNG());
   };
@@ -110,9 +214,9 @@ async function verify(win, root) {
   win.setBounds({width:988,height:820});
   win.webContents.send('pocket:host-command',{action:'open-drawer'});
   await wait('document.querySelector(".is-open .rows-scroll") && document.querySelector(".note-textarea")');
-  await win.webContents.capturePage();
+  await capture();
   await delay(550);
-  await win.webContents.capturePage();
+  await capture();
   await delay(150);
   const click = async selector => {await js('document.querySelector('+JSON.stringify(selector)+').click()');await delay(85);};
   const act = name => click('[data-act="'+name+'"]');
@@ -129,6 +233,7 @@ async function verify(win, root) {
     await delay(100);
   };
   const ctx={win,js,log,wait,delay,shot,click,act,select,position,scroll,step,boot,id,original,draft};
+  if (suite==='both') await verifyModelPicker(ctx);
   if (suite==='baseline') {
     await scroll(30);
     const before=await position();
