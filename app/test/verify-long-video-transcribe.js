@@ -1768,11 +1768,14 @@ runpy.run_path(script_path, run_name="__main__")
     { cwd: root, env: pyEnv, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }
   );
 
-  t.after(() => {
+  // 熔断结果可能早于 Python 退出，等它释放工作目录后再清理。
+  const closed = new Promise((resolve) => py.once('close', resolve));
+  t.after(async () => {
     releaseAll();
     try { py.kill(); } catch {}
-    fs.rmSync(root, { recursive: true, force: true });
-  });
+    await closed;
+    await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+  }, { timeout: 5000 });
 
   let rawStderr = '';
   py.stderr.on('data', (d) => { rawStderr += d.toString('utf8'); });
