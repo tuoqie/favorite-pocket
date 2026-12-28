@@ -3,6 +3,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const { fetchCodexModels } = require('./codex-models');
 const { extractRealVideoTranscript } = require('./video-transcriber');
 const {
   TRANSCRIPTION_POLICY,
@@ -626,6 +627,8 @@ class PocketAiEngine {
     this.credStore = new FileBackedCredentialStore(store, this.envConfig);
     this.models = null;
     this.initPromise = null;
+    this.codexCatalog = null;
+    this.codexRefresh = null;
 
     // 登录交互状态（用于桌面 UI 面板实时展示授权链接/设备码或接收手动粘贴回调码）
     this.activeLogin = null;
@@ -658,6 +661,7 @@ class PocketAiEngine {
    */
   prepareForShutdown() {
     this.shuttingDown = true;
+    this.clearCodexCatalog();
     this.queue = [];
     this.cancelActiveLogin();
     this._refundClaimedRetriesSync();
@@ -693,6 +697,56 @@ class PocketAiEngine {
     return this.initPromise;
   }
 
+  clearCodexCatalog() {
+    this.codexRefresh?.controller.abort();
+    this.codexRefresh = null;
+    this.codexCatalog = null;
+  }
+
+  async refreshCodexModels() {
+    this.assertWritable();
+    const ai = this.store.settings.ai;
+    if (this.isIsolated() || this.shuttingDown || ai.mode !== 'pi-oauth' || ai.provider !== 'openai-codex') {
+      return { ok: false };
+    }
+    if (this.codexRefresh) return this.codexRefresh.promise;
+
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
+    const promise = this.loadCodexCatalog(signal)
+      .catch(() => ({ ok: false }))
+      .finally(() => {
+        if (this.codexRefresh?.controller === controller) this.codexRefresh = null;
+      });
+    this.codexRefresh = { controller, promise };
+    return promise;
+  }
+
+  async loadCodexCatalog(signal) {
+    await this.ensureInitialized();
+    const provider = 'openai-codex';
+    const resolution = await this.models.getAuth(provider, { signal });
+    const credential = await this.credStore.read(provider);
+    if (!credential?.accountId || credential.type !== 'oauth' || !credential.access ||
+        resolution?.source !== 'OAuth' || resolution.auth?.apiKey !== credential.access) return { ok: false };
+
+    signal.throwIfAborted();
+    const models = await fetchCodexModels(credential, this.models.getModels(provider), signal);
+    const current = await this.credStore.read(provider);
+    signal.throwIfAborted();
+    if (current?.accountId !== credential.accountId || this.shuttingDown || this.isReadOnly() || this.isIsolated()) {
+      return { ok: false };
+    }
+    this.codexCatalog = { accountId: credential.accountId, models };
+    return { ok: true };
+  }
+
+  async currentCodexModels() {
+    if (!this.codexCatalog) return null;
+    const current = await this.credStore.read('openai-codex');
+    return current?.accountId && current.accountId === this.codexCatalog?.accountId ? this.codexCatalog.models : null;
+  }
+
   /**
    * 获取支持的 OAuth 已有订阅提供商列表及当前连接状态
    */
@@ -701,8 +755,9 @@ class PocketAiEngine {
     const storedList = await this.credStore.list();
     const storedSet = new Set(storedList.map((c) => c.providerId));
 
+    const catalog = await this.currentCodexModels();
     const featuredOAuth = [
-      { id: 'openai-codex', label: 'OpenAI Codex (ChatGPT Plus/Pro 订阅)', recommendedModel: 'gpt-5.1-codex' },
+      { id: 'openai-codex', label: 'OpenAI Codex (ChatGPT Plus/Pro 订阅)' },
       { id: 'openai', label: 'OpenAI (Sign in with ChatGPT)', recommendedModel: 'gpt-5' },
       { id: 'anthropic', label: 'Anthropic Claude (Pro/Max 订阅)', recommendedModel: 'claude-sonnet-4-5' },
       { id: 'github-copilot', label: 'GitHub Copilot 订阅', recommendedModel: 'gpt-4o' },
@@ -711,9 +766,13 @@ class PocketAiEngine {
 
     const providers = featuredOAuth.map((item) => {
       const p = this.models.getProvider(item.id);
-      const modelList = p ? this.models.getModels(item.id).slice(0, 12).map((m) => ({ id: m.id, name: m.name || m.id })) : [];
+      const codex = item.id === 'openai-codex';
+      const builtins = p ? this.models.getModels(item.id) : [];
+      const source = codex ? (catalog || builtins) : builtins.slice(0, 12);
+      const modelList = source.map(m => ({ id: m.id, name: m.name || m.id }));
       return {
         ...item,
+        ...(codex ? { recommendedModel: modelList[0]?.id || '', fromSubscription: Boolean(catalog) } : {}),
         available: Boolean(p && p.auth?.oauth),
         connected: storedSet.has(item.id),
         models: modelList
@@ -860,6 +919,7 @@ class PocketAiEngine {
 
       this.assertWritable();
 
+      if (providerId === 'openai-codex') this.clearCodexCatalog();
       // 登录成功后自动将该 provider 设为当前默认 AI 提供商
       this.store.updateSettings({
         ai: { mode: 'pi-oauth', provider: providerId }
@@ -910,6 +970,7 @@ class PocketAiEngine {
     }
     await this.ensureInitialized();
     this.assertWritable();
+    if (providerId === 'openai-codex') this.clearCodexCatalog();
     await this.models.logout(providerId);
     this.onChanged('oauth-logout');
     return { ok: true };
@@ -1460,14 +1521,34 @@ class PocketAiEngine {
       throw new Error(`尚未连接 ${providerId}，请点击右上角「AI 引擎」完成一键 OAuth 登录`);
     }
 
-    const providerModels = this.models.getModels(providerId);
-    if (!providerModels || providerModels.length === 0) {
+    const codex = providerId === 'openai-codex';
+    const builtins = this.models.getModels(providerId);
+    let catalog = codex ? await this.currentCodexModels() : null;
+    if (codex && (!catalog || this.codexRefresh)) {
+      // 冷启动时，新型号可能尚未写入 SDK。重新确认本账号，不能偷偷换成旧型号。
+      await this.refreshCodexModels();
+      catalog = await this.currentCodexModels();
+    }
+    const providerModels = catalog || builtins;
+    if (!providerModels?.length) {
+      if (codex && catalog) throw new Error('当前订阅暂无可用的对话模型，请到「AI 引擎」刷新模型后重试');
       throw new Error(`提供商 ${providerId} 下未找到可用对话模型`);
     }
 
-    let chosen = aiCfg.modelId ? this.models.getModel(providerId, aiCfg.modelId) : null;
+    let chosen = null;
+    if (aiCfg.modelId) {
+      chosen = codex ? providerModels.find(m => m.id === aiCfg.modelId) : this.models.getModel(providerId, aiCfg.modelId);
+    }
     const needVision = imageBlocks.length > 0;
     const supportsVision = (m) => m && (!Array.isArray(m.input) || m.input.includes('image'));
+    if (codex && aiCfg.modelId && !chosen) {
+      throw new Error(catalog
+        ? '当前订阅的模型列表未包含所选型号，请在「AI 引擎」中重新选择模型'
+        : '暂时无法确认所选模型，请在「AI 引擎」中刷新模型后重试');
+    }
+    if (codex && needVision && chosen && !supportsVision(chosen)) {
+      throw new Error('所选 Codex 模型不支持图片，请在「AI 引擎」中重新选择支持图片的模型');
+    }
 
     if (needVision && chosen && !supportsVision(chosen)) {
       // 图文/图片任务下，若用户指定的模型为纯文本模型，优先自动切换至该提供商下支持视觉的多模态模型
@@ -1489,9 +1570,9 @@ class PocketAiEngine {
         throw new Error(`当前提供商 ${providerId} 下的模型不支持图片识别，请在「AI 引擎」中切换为支持多模态的模型后再试`);
       }
       const pool = candidates.length > 0 ? candidates : providerModels;
-      chosen = pool.find((m) => /codex/i.test(m.id))
-        || pool.find((m) => /sonnet|gpt-5|gpt-4o/i.test(m.id))
-        || pool[0];
+      chosen = codex ? pool[0] : (pool.find(m => /codex/i.test(m.id))
+        || pool.find(m => /sonnet|gpt-5|gpt-4o/i.test(m.id))
+        || pool[0]);
     }
     const modelUsedLabel = `${providerId}/${chosen.id}`;
 
@@ -1502,6 +1583,8 @@ class PocketAiEngine {
       }
     }
 
+    this.assertWritable();
+    if (this.shuttingDown || this.isIsolated()) throw createEngineShutdownError();
     const s = this.models.stream(
       chosen,
       {

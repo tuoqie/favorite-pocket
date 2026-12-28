@@ -22,6 +22,58 @@ const { createTrayPngBuffer } = require('../src/main/tray-icon');
   const scriptBlocks = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
   assert.strictEqual(scriptBlocks.length, 1, '渲染页应包含 1 个主控脚本块');
   new vm.Script(scriptBlocks[0], { filename: 'renderer-index.js' });
+
+  // 直接运行渲染页里不依赖窗口的分组函数，覆盖导入历史和不同用户的实际分类。
+  const begin = scriptBlocks[0].indexOf('function createArchiveIndex(');
+  const end = scriptBlocks[0].indexOf('const archiveNav =', begin);
+  assert(begin >= 0 && end > begin, '缺少已完成归档模型');
+  const createIndex = vm.runInNewContext(scriptBlocks[0].slice(begin, end) + '\ncreateArchiveIndex');
+  const day = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
+  const records = Array.from({ length: 13 }, (_, i) => Object.freeze({
+    id: `a${i}`, done: true, title: (i % 2 ? '烘焙' : '汤面') + '手记' + i,
+    category: i % 2 ? '私房 菜' : '私房菜', completedAt: day(2023, 12, i + 1),
+    note: { text: i === 4 ? '桂花香' : '' }
+  }));
+  const more = [
+    { id: 'n', done: false, title: '未完成', category: '只在待处理' },
+    { id: 'b', done: true, title: '攀岩', category: '岩壁挑战', completedAt: day(2024, 1, 1) },
+    { id: 'c', done: true, title: '旧任务', category: '', completedAt: 0, createdAt: day(2020, 6, 1) },
+    { id: 'd', done: true, title: '夜景', category: '影像', completedAt: '无效日期' },
+    { id: 'e', done: true, title: '导入', category: '__proto__', completedAt: day(2023, 12, 31) }
+  ];
+  const index = createIndex(Object.freeze(records.concat(more)));
+  const shelf = index.view({});
+  assert.deepEqual(Array.from(shelf.years), ['2024', '2023']);
+  assert.equal(shelf.folders.length, 5);
+  assert.equal(shelf.folders.reduce((n, g) => n + g.rows.length, 0), 17);
+  assert.equal(index.view({year:'2024'}).folders[0].label, '岩壁挑战');
+  const months = index.view({mode:'month'}).folders;
+  assert.deepEqual(Array.from(months, g => g.key), ['2024-01', '2023-12', 'unknown']);
+  assert.equal(months[2].rows.length, 2);
+  assert.equal(index.view({mode:'month',outer:'2023-12'}).rows.length,14);
+  const outer = shelf.folders.find(g => g.rows.length === 13).key;
+  assert.equal(index.view({outer}).folders[0].key, '2023-12');
+  const small = createIndex(records.slice(0,12)).view({outer});
+  assert.equal(small.folders, null);
+  assert.equal(small.rows.length,12);
+  const sub = index.view({outer,by:'content'}).folders;
+  assert(sub.length > 1, '不同内容不能全部归到同一个默认小袋');
+  assert.equal(new Set(sub.flatMap(g=>g.rows.map(r=>r.task.id))).size,13);
+  assert.equal(sub.reduce((n,g)=>n+g.rows.length,0),13);
+  for (const group of sub) {
+    assert.equal(index.view({outer,by:'content',inner:group.key}).rows.length, group.rows.length);
+  }
+  assert.equal(index.view({outer,inner:'2023-12',query:'桂花香'}).rows[0].task.id,'a4');
+  assert.equal(index.view({year:'2024',query:'桂花香'}).rows.length,0);
+  assert.equal(index.view({outer,query:'攀岩'}).rows.length,0);
+  assert.equal(index.view({query:'未完成'}).rows.length,0);
+  assert.equal(createIndex([]).view({}).folders.length,0);
+  const many = createIndex(Array.from({length:1200},(_,i)=>({
+    id: 'big'+i,done:true,category:'自定义'+(i%20),completedAt:day(2025,1,i%27+1),title:'样本'+i
+  })));
+  assert.equal(many.view({}).folders.length,20);
+  assert.equal(many.view({mode:'month',outer:'2025-01'}).rows.length,1200);
+  console.log('[PASS] 归档模型：动态分类、12/13、跨年、缺失时间、搜索、内容分袋、1200 条不漏不重');
   for (const forbidden of ['#f2f2f7', '#007aff', '#2563eb']) {
     assert(!html.toLowerCase().includes(forbidden), `检测到禁用冷灰或蓝色值: ${forbidden}`);
   }

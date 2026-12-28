@@ -1324,6 +1324,201 @@
       cursor: text;
       user-select: text;
     }
+
+    /* 归档独占当前抽屉。所有袋、卡片和筛选样式只在已完成页生效。 */
+    .archive-space { position:relative; display:flex; flex:1; min-height:0; min-width:0; background:#fff; container:desk / size; overflow:hidden; }
+    .archive-space ~ .toast-bar { bottom:62px; }
+    .archive-space ~ .toast-bar:not(:has(button)) { pointer-events:none; }
+    @keyframes archive-open { from { transform:translateX(100%); } }
+    @keyframes archive-rise { from { opacity:0; transform:translateY(12px); } }
+    @scope (.archive-space) {
+      .archive { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; padding:18px 24px 13px 18px; }
+      .archive .left-head { padding-right:0; padding-bottom:14px; border-bottom-color:var(--w-divider); }
+      .cmds,.seg,.years,.crumbs,.controls,.flex-bt,.page-nav,.page-nav button,.return,.readstep,.folder-open { display:flex; align-items:center; }
+      .cmds { gap:5px; flex:none; }
+      .archive .left-title-row { gap:15px; height:28px; }
+      .archive .title-cluster { min-width:0; white-space:nowrap; }
+      .archive .search-box-row { margin-left:auto; min-width:0; padding:5px 11px; border-radius:40px; border-color:#e7dbce; width:clamp(230px,29%,320px); height:30px; background:#fdfaf7; transition:border-color .2s,box-shadow .2s; }
+      .archive .search-box-row:focus-within { border-color:#b58c65; box-shadow:0 0 0 3px #ac724112; }
+      .archive .archive-search { min-width:0; flex:1; border:0; outline:none; background:transparent; font-size:12.5px; color:var(--w-ink); text-overflow:ellipsis; }
+      .archive .archive-search::placeholder { color:#a89888; }
+      .archive .text-link-mini { color:#815d3c; padding-right:1px; white-space:nowrap; }
+      .controls { gap:16px; justify-content:flex-end; flex:1; min-width:0; font-size:12.5px; }
+      .seg,.years { gap:2px; }
+      .seg { flex:none; background:#f8f3ee; border:1px solid #ede3d8; border-radius:99px; padding:2px; }
+      .seg button,.years button { padding:0 13px; height:26px; border:1px solid transparent; border-radius:99px; color:#877262; white-space:nowrap; transition:all .16s; }
+      .seg button.on { color:#392b21; background:white; border-color:#ebdacc; font-weight:650; box-shadow:0 1px 3px #4f2d1111; }
+      .years button { height:27px; padding:0 11px; border-color:#eaded2; }
+      .years { gap:6px; min-width:0; overflow-x:auto; scrollbar-width:thin; }
+      .years button.on,.page-nav .on { background:#3e3025; border-color:#3e3025; color:white; }
+      .seg button:not(.on):hover,.years button:not(.on):hover,.page-nav button:not(:disabled,.on):hover,.return:hover,.readstep:enabled:hover { background:#f6ede4; color:#563921; }
+      .crumbs { gap:6px; min-width:0; white-space:nowrap; }
+      .return,.crumbs b { display:flex; align-items:center; gap:4px; color:#765b45; padding:6px; border-radius:8px; }
+      .crumbs b { font-weight:650; color:#473224; }
+      .crumbs .slash { color:#d3c4b4; }
+      .crumbs .return svg { width:13px; height:13px; }
+      .crumbs .count { color:#927a65; font-variant-numeric:tabular-nums; }
+      .archive-rack { overflow-y:auto; overflow-x:hidden; flex:1; display:flex; flex-direction:column; min-height:0; container:rack / size; }
+      .spread { flex:1; min-height:300px; display:grid; position:relative; }
+      .folders { grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); gap:clamp(14px,4.8cqh,35px) clamp(14px,2.3cqw,32px); padding:clamp(14px,5cqh,31px) 6px clamp(17px,5cqh,32px); }
+      .cards { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(3,minmax(0,1fr)); gap:clamp(9px,2.4cqh,18px) 16px; padding:clamp(12px,3cqh,20px) 2px; }
+      .archive-folder { position:relative; isolation:isolate; display:block; padding:0; min-width:0; text-align:left; height:100%; max-height:233px; align-self:center; transform-origin:50% 80%; --lip:32%; --leaf:16%; }
+      .archive-folder .back,.archive-folder .front,.archive-folder .leaf,.archive-folder .tab { position:absolute; display:block; transition:transform .35s cubic-bezier(.18,.85,.28,1),box-shadow .3s,border-color .3s; }
+      .archive-folder .back { inset:max(14.5%,21px) 1px 4px; border:1px solid #d6b999; border-radius:15px; background:linear-gradient(153deg,#f0dfc8,#e6ccb0); }
+      .archive-folder .tab { left:5%; top:0; padding:0 14px; height:calc(max(14.5%,21px) + 2px); min-height:22px; color:var(--ink); background:var(--wash); border:1px solid var(--edge); border-bottom:none; border-radius:11px 11px 0 0; display:flex; align-items:center; gap:6px; font-size:12px; font-weight:650; line-height:1; }
+      .archive-folder .tab::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--dot); display:inline-block; }
+      .archive-folder .leaf { inset:var(--leaf) 5.3% auto; height:56%; padding:0 12px; background:linear-gradient(#fff,#fffdfa); border:1px solid #e5dacc; border-radius:10px; box-shadow:0 -1px 6px #76532b0c; font-size:clamp(11.5px,1.29cqw,13.5px); line-height:clamp(24px,6.2cqh,36px); font-weight:550; color:#5d4939; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+      .archive-folder .leaf-back { top:max(13%,20px); left:26%; right:9%; background:#fbf8f3; color:#89745f; transform:rotate(-1deg); border-color:#e6d8c9; }
+      .archive-folder .leaf-front { top:max(var(--leaf),24px); transform:rotate(.8deg); transform-origin:50% 50%; }
+      .archive-folder .front { left:0; right:0; bottom:0; top:var(--lip); border-radius:15px; background:linear-gradient(170deg,#fbf4eb 2%,#f6ebdb 50%,#efe0cb 115%); border:1px solid #ddc6ab; box-shadow:inset 0 1px 0 #fff9,0 4px 7px -5px #80501b29; overflow:hidden; }
+      .archive-folder .front::before { content:""; position:absolute; top:-1px; left:50%; transform:translateX(-50%); width:20%; height:10%; border-radius:0 0 18px 18px; background:white; border:1px solid #dfcbb4; border-top:none; }
+      .archive-folder.thick .front { border-color:#cfa781; box-shadow:0 3px 0 -1px #efdfca,0 4px 0 -1px #d5bb9f,0 7px 0 -2px #eddcc7,0 8px 0 -2px #ceb193,0 13px 16px -11px #80512444; }
+      .archive-folder .face { position:absolute; top:17%; left:6%; right:6%; bottom:9%; display:flex; align-items:center; justify-content:space-between; gap:6px; border-top:1px dashed #d8bfa0; padding-top:2.4%; z-index:1; }
+      .folder-title { display:block; font-weight:700; overflow:hidden; text-overflow:ellipsis; color:#332518; font-size:clamp(16px,2.02cqw,22px); letter-spacing:-.02em; line-height:1.45; white-space:nowrap; }
+      .folder-sub { display:block; font-size:clamp(11px,1.2cqw,12.7px); color:#82694f; line-height:1.5; margin-top:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .folder-open { border-radius:50px; background:#fffcf7; border:1px solid #e6d3bc; gap:4px; font-size:12px; font-weight:600; padding:6px 10px; color:#775334; white-space:nowrap; flex:none; }
+      .folder-open svg { width:14px; height:14px; }
+      .thick .folder-open { background:#402f21; color:#fffdf9; border-color:#402f21; }
+      .label-wrap { min-width:0; }
+      .archive-folder:is(:hover,:focus-visible) .front { transform:translateY(-3px); border-color:#c69c73; box-shadow:0 8px 0 -3px #efe0cb,0 9px 0 -3px #d2b598,0 15px 22px -9px #78461735; }
+      .archive-folder:active { transform:scale(.985); }
+      .archive-card { overflow:hidden; display:flex; flex-direction:column; justify-content:center; gap:clamp(5px,1.6cqh,12px); border:1px solid #e9dfd4; background:#fff; text-align:left; min-width:0; border-radius:16px; padding:clamp(8px,2.2cqh,17px) 17px; box-shadow:0 3px 9px -5px #73553810; transition:box-shadow .2s,background .2s,border-color .2s,transform .2s; }
+      .archive-card:is(:hover,:focus-visible) { box-shadow:0 4px 16px #7e552311; border-color:#c8a483; background:#fffcf8; transform:translateY(-2px); }
+      .archive-card .head { display:flex; align-items:center; justify-content:space-between; gap:6px; line-height:1.6; min-width:0; }
+      .archive-card .tag { display:block; min-width:0; border-radius:6px; font-size:12px; font-weight:600; padding:1px 8px; color:var(--ink); background:var(--wash); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .archive-card time { font-size:12px; font-variant-numeric:tabular-nums; color:#8d7763; white-space:nowrap; flex-shrink:0; }
+      .archive-card .subject { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; text-overflow:ellipsis; font-size:clamp(14px,1.61cqw,17px); font-weight:680; color:#30251c; line-height:1.42; min-height:1.4em; }
+      .archive-card .preview { display:flex; align-items:center; gap:6px; max-width:100%; flex:none; border-top:1px solid #f1e9e0; color:#867361; font-size:12.6px; line-height:1.5; padding-top:clamp(5px,1.5cqh,10px); }
+      .archive-card .preview span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .archive-card .preview.written { color:#805b36; }
+      .preview svg { width:13px; height:13px; }
+      .archive-card mark { color:inherit; background:#ffebbd; border-radius:3px; }
+      .flex-bt { min-height:40px; padding:9px 4px 0; border-top:1px solid #f0e6dc; justify-content:space-between; font-size:12px; color:#8c7662; gap:8px; flex:none; font-variant-numeric:tabular-nums; }
+      .page-nav { gap:5px; }
+      .page-nav button,.readstep { gap:4px; font-size:12px; height:29px; min-width:29px; justify-content:center; border-radius:9px; padding:0 8px; color:#76583c; border:1px solid #eadfd2; transition:background .2s; }
+      .page-nav button svg,.readstep svg { width:14px; height:14px; }
+      .page-nav button.on { color:white; border-color:#3e3025; }
+      .find-copy { display:flex; align-items:center; gap:7px; font-size:12.5px; color:#846c58; min-width:0; }
+      .find-copy span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+      .find-copy b { font-weight:650; color:var(--w-ink); }
+      .archive-folder:is(:hover,:focus-visible) .leaf-front { transform:translateY(-5px) rotate(-.4deg); }
+      .archive-folder:is(:hover,:focus-visible) .leaf-back { transform:translateY(-8px) rotate(1.3deg); }
+      [data-tone="0"] { --ink:#a54c2d; --wash:#fcf0e7; --edge:#ecccb8; --dot:#cb7048; }
+      [data-tone="1"] { --ink:#375f49; --wash:#ebf4ec; --edge:#c6decb; --dot:#5c916e; }
+      [data-tone="2"] { --ink:#895d25; --wash:#faf1df; --edge:#ead4b4; --dot:#c2934d; }
+      [data-tone="3"] { --ink:#3f617e; --wash:#edf3fa; --edge:#ccdae5; --dot:#678baa; }
+      [data-tone="4"] { --ink:#764e70; --wash:#f8eef6; --edge:#e0cadd; --dot:#a7799e; }
+      [data-tone="month"] { --ink:#835c37; --wash:#faf3e7; --edge:#e5cfaf; --dot:#b18452; }
+      .archive .left-sub-bar { height:26px; gap:12px; }
+      .archive .status-capsule { flex:none; position:relative; top:1px; }
+      .archive .ai-badge-btn,.crumbs b,.crumbs .return { min-width:0; }
+      .archive .ai-badge-btn span:last-child,.crumb-name,.crumbs .return { max-width:150px; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+      .crumbs .count,.crumbs .return:first-child { flex:none; }
+      .crumbs .return:not(:first-child) { display:block; }
+      .archive .controls .seg button,.years button { font-size:12px; }
+      .archive-rack .empty-box { margin:auto; }
+      .archive-shade { position:absolute; inset:0; background:#33251730; z-index:7; }
+      .archive-panel { position:absolute; inset:0 0 0 auto; width:min(62%,655px); min-width:min(100%,545px); z-index:8; box-shadow:-12px 2px 34px #39291417; border-radius:20px 0 0 20px; border-left:1px solid #e8d9cb; }
+      .archive-panel .detail-actions .cta-btn { margin-left:auto; }
+      .archive-panel .readstep { height:33px; border-radius:40px; padding:0 12px; }
+      .archive-panel .close-detail { background:#faf5ef; color:#67492d; margin-left:3px; }
+      .archive-panel .close-detail:hover { background:#eddfd1; }
+      .archive-panel .detail-top-right { flex:none; }
+      @media (prefers-reduced-motion:no-preference) {
+        .archive-panel.entering { animation:archive-open .32s cubic-bezier(.2,.84,.21,1); }
+        .spread.arrive>* { animation:archive-rise .22s ease-out; }
+      }
+      @container rack (height < 475px) {
+        .folders { gap:16px 18px; padding:14px 3px 21px; }
+        .archive-folder { --lip:35%; --leaf:18%; }
+        .archive-folder .tab { font-size:11px; padding:0 10px; }
+        .archive-folder .leaf { font-size:11.5px; line-height:23px; }
+        .folder-title { font-size:17px; }
+        .folder-sub { font-size:11.5px; margin-top:3px; }
+        .folder-open { font-size:11px; padding:5px 9px; }
+        .cards { gap:10px 12px; }
+        .archive-card { gap:5px; padding:9px 14px; }
+        .archive-card .subject { font-size:15px; display:block; white-space:nowrap; min-width:0; }
+        .archive-card .preview { padding-top:5px; font-size:12px; }
+        .archive-card .tag { font-size:11px; }
+        .archive-card time { font-size:11.5px; }
+      }
+      @container rack (height < 386px) {
+        .archive-folder { --lip:37%; --leaf:20%; }
+        .folders { padding:9px 0 14px; gap:12px; }
+        .archive-folder .face { top:16%; padding-top:4px; }
+        .archive-folder .leaf { line-height:20px; }
+        .cards { gap:7px 10px; padding:8px 0; }
+        .archive-card { padding:6px 12px; gap:3px; border-radius:12px; }
+        .archive-card .preview { padding-top:3px; font-size:11.5px; }
+        .archive-card .subject { font-size:14px; }
+        .folder-title { font-size:15px; }
+      }
+      @container desk (max-width:940px) {
+        .seg button,.years button { padding:0 9px; }
+        .folder-open { padding:6px 7px; font-size:11px; }
+        .folder-sub { font-size:11px; }
+        .archive-folder .face { left:5%; right:5%; }
+      }
+      @container desk (max-width:780px) {
+        .folders { gap:14px; }
+        .folder-open { border:none; width:24px; height:24px; padding:0; justify-content:center; }
+        .folder-open span { display:none; }
+        .seg button,.years button { padding:0 7px; }
+        .years { gap:3px; }
+        .archive .controls { gap:7px; }
+        .archive .ai-badge-btn span:last-child { max-width:75px; }
+      }
+      @container desk (max-width:680px) {
+        .archive { padding:16px 16px 11px; }
+        .archive .left-head { display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto 27px auto; row-gap:10px; column-gap:5px; align-items:center; padding-left:0; padding-bottom:10px; }
+        .archive .left-title-row,.archive .left-sub-bar { display:contents; }
+        .archive .title-cluster { grid-area:1/1/2/2; gap:5px; }
+        .archive .cmds { grid-area:1/2/2/3; justify-content:end; gap:2px; }
+        .archive .search-box-row { grid-area:2/2/3/3; width:100%; margin:0; padding:4px 6px; gap:4px; height:27px; }
+        .archive .status-capsule { grid-area:2/1/3/2; justify-self:start; }
+        .archive .controls { grid-area:3/1/4/3; justify-content:space-between; }
+        .archive .archive-search { font-size:11.5px; }
+        .archive .search-box-row .text-link-mini { padding-left:0; font-size:10px; }
+        .crumbs { gap:0; }
+        .controls .crumbs b,.controls .return { padding:4px 2px; }
+        .archive .controls .seg button,.years button { font-size:11px; padding:0 6px; height:25px; }
+        .folders,.cards { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(3,minmax(0,1fr)); padding:12px 0 14px; gap:15px 11px; min-height:412px; }
+        .archive-folder { --lip:37%; --leaf:18%; }
+        .archive-folder .tab { min-height:20px; font-size:10.5px; padding:0 9px; }
+        .archive-folder .leaf { padding-inline:7px; font-size:10.5px; line-height:21px; }
+        .archive-folder .leaf-back { left:44%; }
+        .archive-folder .face { left:7%; right:7%; top:16%; bottom:5%; padding-top:4px; }
+        .archive-folder .front { border-radius:11px; top:max(var(--lip),44px); }
+        .folder-title { font-size:14px; }
+        .folder-sub { font-size:10.5px; margin-top:3px; }
+        .folder-open,.page-nav button span { display:none; }
+        .cards { gap:9px; }
+        .archive-card { padding:8px; gap:3px; justify-content:space-between; border-radius:11px; }
+        .archive-card .head { align-items:flex-start; gap:2px; flex-direction:column; }
+        .archive-card time { font-size:10px; }
+        .archive-card .tag { font-size:10.8px; max-width:100%; padding-inline:5px; }
+        .archive-card .subject { font-size:12.5px; white-space:normal; display:-webkit-box; }
+        .archive-card .preview { font-size:11px; padding-top:5px; }
+        .archive-card .preview svg { display:none; }
+        .page-nav { gap:4px; }
+        .page-nav button { min-width:24px; padding-inline:5px; }
+        .archive-panel { border-radius:0; }
+        .archive-panel .detail-pane { padding:14px 16px 16px; }
+        .archive-panel .readstep { padding:0 8px; }
+      }
+      @container desk (max-width:530px) {
+        .archive .title-cluster:has(.env-isolation-badge) { flex-wrap:wrap; max-width:180px; }
+        .archive .env-isolation-badge { order:3; }
+        .archive .pocket-title { font-size:18px; }
+        .archive .ai-badge-btn { padding-inline:6px; }
+        .archive .ai-badge-btn span:last-child { max-width:55px; }
+        .archive .new-task-pill { padding-inline:8px; gap:2px; }
+        .archive-panel .meta-crumb { display:none; }
+        .archive-panel .detail-top-right { width:100%; justify-content:flex-end; }
+        .archive-panel .video-pill { padding-inline:7px; }
+      }
+    }
   </style>
 </head>
 <body>
@@ -1430,7 +1625,7 @@
       'kind-tab', 'pick-cat', 'pick-local-img', 'clear-img', 'pick-local-doc',
       'draft-ai-extract', 'submit-create', 'ai-mode', 'use-provider',
       'oauth-login', 'save-asr-key', 'save-proxy', 'submit-oauth-code',
-      'oauth-logout', 'save-custom-ai'
+      'oauth-logout', 'save-custom-ai', 'refresh-codex-models'
     ]);
 
     function getProtection() {
@@ -1452,7 +1647,7 @@
     function renderEmptyState(title, message) {
       const hasReadableTasks = Array.isArray(state.snapshot?.tasks) && state.snapshot.tasks.length > 0;
       if (isReadOnlyProtected()) {
-        if (state.searchQuery) {
+        if (state.filter === 'done' ? archiveNav.query.trim() : state.searchQuery) {
           title = '未找到匹配任务';
           message = '换个关键词试试。数据保护期间已暂停保存、添加和同步。';
         } else if (!hasReadableTasks) {
@@ -1863,6 +2058,353 @@
       }
     }
 
+
+    // 只投影当前快照。归档展示不修改任务、标签、笔记或模型设置。
+    function createArchiveIndex(tasks) {
+      const clean = value => String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ');
+      const fold = value => clean(value).toLowerCase().replace(/(?<=\p{Script=Han}) | (?=\p{Script=Han})/gu, '');
+      const pad = n => String(n).padStart(2, '0');
+      const colors = new Map();
+      const rows = tasks.filter(t => t.done).map(task => {
+        const date = new Date(typeof task.completedAt === 'number' && task.completedAt > 0 ? task.completedAt : NaN);
+        const year = Number.isFinite(date.getTime()) ? String(date.getFullYear()) : '';
+        const month = year ? `${year}-${pad(date.getMonth()+1)}` : 'unknown';
+        const stamp = year ? `${year}.${pad(date.getMonth()+1)}.${pad(date.getDate())}` : '日期未知';
+        const label = clean(task.category) || '未分类';
+        const topic = fold(label);
+        if (!colors.has(topic)) colors.set(topic, colors.size);
+        return { task, topic, label, stamp, year, month, time: date.getTime() || 0, color: colors.get(topic) };
+      }).sort((a, b) => b.time - a.time);
+      const years = [...new Set(rows.map(r => r.year).filter(Boolean))];
+      const monthName = m => m === 'unknown' ? '完成时间未知' : `${m.slice(0,-3)}年${Number(m.slice(-2))}月`;
+
+      // 同一主题内优先取用户已有的话题和标题，再用摘要的共有词。没有共同依据就不猜分类。
+      const terms = new Map();
+      let segmenter;
+      function keywords(row) {
+        if (terms.has(row)) return terms.get(row);
+        const task = row.task;
+        const words = new Map();
+        function add(value, weight) {
+          const label = clean(value);
+          const key = fold(label);
+          if (key.length < 2 || key.length > 16 || key === row.topic || /^\d+$/u.test(key)) return;
+          if (/^(如何|怎么|怎样|为什么|什么|哪些|一个|一次|可以|这些|自己|我们|这个|就是|视频|分享|收藏|抖音|方法|进行|今天|需要|通过|使用|以及|the|and|with|from|com|https?)$/u.test(key)) return;
+          if (!words.has(key)) words.set(key, { label, weight });
+        }
+        const title = String(task.title || '').slice(0, 180);
+        const tagged = `${title} ${String(task.rawText || '').slice(0, 320)}`;
+        for (const tag of tagged.matchAll(/#([\p{L}\p{N}_]{2,16})/gu)) add(tag[1], 4);
+        segmenter ||= new Intl.Segmenter('zh-CN', { granularity:'word' });
+        for (const [source, weight] of [[title, 2], [String(task.summary || '').slice(0, 160), 1]]) {
+          for (const word of segmenter.segment(source.replace(/https?:\/\/\S+/gi, ' '))) {
+            if (word.isWordLike) add(word.segment, weight);
+          }
+        }
+        terms.set(row, words);
+        return words;
+      }
+      function contentNames(list) {
+        const count = new Map();
+        for (const row of list) {
+          for (const key of keywords(row).keys()) count.set(key, (count.get(key) || 0) + 1);
+        }
+        const names = new Map();
+        for (const row of list) {
+          let best = 0;
+          let name = '其他内容';
+          for (const [key, word] of keywords(row)) {
+            const hits = count.get(key);
+            if (hits < 2 || hits === list.length) continue;
+            const score = word.weight * Math.min(6, key.length) * hits * (list.length - hits);
+            if (score > best) { name = word.label; best = score; }
+          }
+          names.set(row, name);
+        }
+        return names;
+      }
+      function group(list, kind) {
+        const map = new Map();
+        const names = kind === 'content' ? contentNames(list) : null;
+        for (const row of list) {
+          const label = names ? names.get(row) : kind === 'month' ? monthName(row.month) : row.label;
+          const key = kind === 'month' ? row.month : fold(label);
+          if (!map.has(key)) map.set(key, {key, label, rows:[]});
+          map.get(key).rows.push(row);
+        }
+        const groups = [...map.values()];
+        for (const g of groups) g.large = g.rows.length > 12;
+        if (kind !== 'month') groups.sort((a,b) => b.rows.length - a.rows.length);
+        return groups;
+      }
+
+      function view({mode='topic', year='', outer=null, by='month', inner=null, query=''} = {}) {
+        const keyword = fold(query);
+        let subset = year ? rows.filter(row => row.year === year) : rows;
+        let folders = group(subset, mode);
+        const parent = folders.find(g => g.key === outer);
+        let child;
+        if (parent) {
+          subset = parent.rows;
+          folders = mode === 'topic' && parent.large ? group(subset, by) : null;
+          child = folders?.find(g => g.key === inner);
+          if (child) {
+            subset = child.rows;
+            folders = null;
+          }
+        }
+        if (keyword) {
+          folders = null;
+          subset = subset.filter(({task, label}) => [
+            task.title, label, task.author, task.summary, ...(task.points || []), task.note?.text
+          ].some(text => fold(text).includes(keyword)));
+        }
+        return {years, parent, child, folders, rows:subset};
+      }
+      return {view};
+    }
+
+    const archiveNav = {
+      mode: 'topic', year: '', outer: null, by: 'month', inner: null, query: '',
+      page: 1, shelfPage: 1, groupPage: 1, priorPage: 1
+    };
+    const ARCHIVE_PAGE_SIZE = 6;
+    const archiveCache = new WeakMap();
+    function archiveView() {
+      const tasks = state.snapshot.tasks;
+      if (!archiveCache.has(tasks)) archiveCache.set(tasks, createArchiveIndex(tasks));
+      const index = archiveCache.get(tasks);
+      let result = index.view(archiveNav);
+      if (archiveNav.year && !result.years.includes(archiveNav.year)) {
+        archiveNav.year = '';
+        result = index.view(archiveNav);
+      }
+      if (!result.parent) archiveNav.outer = null;
+      if (!result.child) archiveNav.inner = null;
+      const items = result.folders || result.rows;
+      const pages = Math.max(1, Math.ceil(items.length / ARCHIVE_PAGE_SIZE));
+      archiveNav.page = Math.max(1, Math.min(pages, archiveNav.page));
+      const start = (archiveNav.page - 1) * ARCHIVE_PAGE_SIZE;
+      return { ...result, pages, items: items.slice(start, start + ARCHIVE_PAGE_SIZE), count: items.length };
+    }
+
+    function archiveButton(action, value, html, style = '', attrs = '') {
+      return `<button type="button" data-act="archive-${action}" data-val="${esc(value)}" class="${style}" ${attrs}>${html}</button>`;
+    }
+    function archiveOptions(action, pairs, current, group = 'seg') {
+      return `<div class="${group}">${pairs.map(([value, label]) => archiveButton(action, value, esc(label),
+        value === current ? 'on' : '', `aria-pressed="${value === current}"`)).join('')}</div>`;
+    }
+    function archiveBar({ parent, child, rows, folders, years }) {
+      const nav = archiveNav;
+      if (nav.query.trim()) {
+        const scope = child?.label || parent?.label || (nav.year ? nav.year + '年' : '全部档案袋');
+        return `<div class="find-copy"><span>${esc(scope)} · 找到 <b>${rows.length}</b> 篇</span>
+          ${archiveButton('clear', '', '退出搜索', 'return')}</div>`;
+      }
+      if (!parent) {
+        const modes = archiveOptions('mode', [['topic','按主题装袋'],['month','按月份装袋']], nav.mode);
+        const filters = [['','全部'], ...years.map(year => [year, year + '年'])];
+        return modes + archiveOptions('year', filters, nav.year, 'years');
+      }
+      const root = nav.mode === 'topic' ? '全部档案袋' : '全部月份袋';
+      const separator = '<span class="slash">/</span>';
+      const path = child ? archiveButton('parent', '', esc(parent.label), 'return') + separator : '';
+      return `<div class="crumbs">
+        ${archiveButton('root', '', ic('back') + root, 'return')}${separator}${path}
+        <b><span class="crumb-name">${esc(child?.label || parent.label)}</span><span class="count">${rows.length} 篇</span></b>
+      </div>` + (folders ? archiveOptions('by', [['month','按月份小袋'],['content','按内容小袋']], nav.by) : '');
+    }
+
+    function archiveFolder(group, view) {
+      const { key, label, rows } = group;
+      const first = rows[0];
+      const isTopic = !view.parent && archiveNav.mode === 'topic';
+      const notes = rows.filter(r => r.task.note?.text?.trim()).length;
+      let info;
+      if (isTopic) {
+        info = group.large
+          ? `含 ${new Set(rows.map(r => r.month)).size} 个月份小袋`
+          : (first.time ? first.stamp + ' 更新' : '完成时间未知');
+      } else if (!view.parent) {
+        info = `${new Set(rows.map(r => r.topic)).size} 个主题 · ${notes} 条笔记`;
+      } else {
+        info = `${notes} 条笔记 · 共 ${Math.ceil(rows.length / ARCHIVE_PAGE_SIZE)} 页`;
+      }
+      const color = view.parent || isTopic ? first.color % 5 : 'month';
+      return archiveButton('folder', key, `
+        <span class="tab">${rows.length} 篇</span><span class="back"></span>
+        ${rows.length > 1 ? '<span class="leaf leaf-back"></span>' : ''}
+        <span class="leaf leaf-front">${esc(first.task.title || '未命名任务')}</span>
+        <span class="front"><span class="face">
+          <span class="label-wrap"><span class="folder-title">${esc(label)}</span>
+            <span class="folder-sub">${esc(info)}</span></span>
+          <span class="folder-open"><span>${isTopic && group.large ? '翻开小袋' : '打开'}</span>${ic('close')}</span>
+        </span></span>`, 'archive-folder' + (group.large ? ' thick' : ''),
+        `data-tone="${color}" title="${esc(label)} · ${rows.length} 篇"`);
+    }
+    function archiveCard(row, view) {
+      const { task, label, stamp, color } = row;
+      const note = task.note?.text?.trim();
+      const tag = view.child && archiveNav.by === 'content' ? view.child.label : label;
+      const title = task.title || '未命名任务';
+      const highlight = value => {
+        const text = String(value || '');
+        const keyword = archiveNav.query.trim();
+        const pos = text.toLowerCase().indexOf(keyword.toLowerCase());
+        if (!keyword || pos < 0) return esc(text);
+        return esc(text.slice(0, pos)) + '<mark>' + esc(text.slice(pos, pos + keyword.length)) +
+          '</mark>' + esc(text.slice(pos + keyword.length));
+      };
+      return `<button type="button" class="archive-card" data-act="archive-open" data-id="${esc(task.id)}"
+        data-tone="${color % 5}" title="${esc(title)}">
+        <span class="head"><span class="tag">${highlight(tag)}</span><time>${stamp}</time></span>
+        <span class="subject">${highlight(title)}</span>
+        <span class="preview${note ? ' written' : ''}">${note ? ic('text') : ''}
+          <span>${highlight(note || task.summary || task.author || '')}</span></span>
+      </button>`;
+    }
+    function archivePages(view) {
+      const { pages, count, folders, parent } = view;
+      const { page, query, year } = archiveNav;
+      const unit = !folders ? '篇' : parent ? '个小袋' : '个档案袋';
+      const canClear = !parent && !query && !year && state.snapshot.doneCount > 0;
+      const clear = canClear ? '<button class="text-link-mini" data-act="clear-done">清空归档</button>' : '';
+      const prev = archiveButton('page', page-1, ic('back') + '<span>上一页</span>', '', `aria-label="上一页" ${page <= 1 ? 'disabled' : ''}`);
+      const next = archiveButton('page', page+1, '<span>下一页</span>' + ic('close'), '', `aria-label="下一页" ${page >= pages ? 'disabled' : ''}`);
+      const start = Math.max(1, Math.min(page-1, pages-2));
+      const numbers = Array.from({length:Math.min(3, pages)}, (_, i) => {
+        const n = start + i;
+        return archiveButton('page', n, n, n === page ? 'on' : '', n === page ? 'aria-current="page"' : '');
+      }).join('');
+      return `<div class="flex-bt"><span>共 ${count} ${unit} ${clear}</span>
+        ${pages === 1 ? '<span>第 1 / 1 页</span>' : `<div class="page-nav">${prev}${numbers}${next}</div>`}</div>`;
+    }
+    function archiveGrid(view, animate) {
+      if (!view.count) {
+        return archiveNav.query.trim()
+          ? renderEmptyState('没有找到匹配的记录', '换个关键词，或退出搜索查看全部内容。')
+          : renderEmptyState('暂无已完成归档', '完成的任务会在这里按主题和月份整理。');
+      }
+      const render = view.folders ? archiveFolder : archiveCard;
+      return `<div class="spread ${view.folders ? 'folders' : 'cards'}${animate ? ' arrive' : ''}">
+        ${view.items.map(item => render(item, view)).join('')}
+      </div>${archivePages(view)}`;
+    }
+    function renderArchive({ filterCapsule, envBadgeHtml, aiConnected, aiLabel, selected, animate }) {
+      const view = archiveView();
+      const pos = selected ? view.rows.findIndex(row => row.task.id === selected.id) : -1;
+      const main = state.rightMode === 'detail';
+      const panel = !main || selected;
+      const inputText = archiveNav.query;
+      const placeholder = view.parent ? '在这个袋里搜索…' : '搜标题、分类或我的记录…';
+      // 在保存之前记住正在看的相邻条目，修改搜索关键词后结果可能会重新排列。
+      const adjacent = step => {
+        const target = pos < 0 ? null : view.rows[pos + step];
+        return target ? `data-id="${esc(target.task.id)}"` : 'disabled';
+      };
+      const detail = main ? (selected ? renderDetailPane(selected, adjacent) : '')
+        : state.rightMode === 'create' ? renderCreatorPane() : renderAiSettingsPane();
+      return `${renderProtectionBanner()}<div class="archive-space">
+        <section class="archive" ${panel ? 'inert' : ''}>
+          <header class="left-head">
+            <div class="left-title-row">
+              <div class="title-cluster">
+                <h2 class="pocket-title">收藏口袋</h2>${envBadgeHtml}
+                <button class="ai-badge-btn" data-act="open-ai" title="${esc(aiLabel)}">
+                  <span class="ai-dot ${aiConnected ? 'ok' : ''}"></span><span>${esc(aiLabel)}</span>
+                </button>
+              </div>
+              <div class="search-box-row">
+                ${ic('search')}<input type="text" class="archive-search" autocomplete="off"
+                  aria-label="搜索已完成" placeholder="${placeholder}" value="${esc(inputText)}">
+                ${archiveButton('clear', '', '清除', 'text-link-mini', inputText ? '' : 'hidden')}
+              </div>
+              <div class="cmds">
+                ${renderDouyinSyncBtn()}
+                <button class="new-task-pill" data-act="open-create">${ic('plus')}<span>新建</span></button>
+                ${renderTopWindowTools()}
+              </div>
+            </div>
+            <div class="left-sub-bar">${filterCapsule}<div class="controls">${archiveBar(view)}</div></div>
+          </header>
+          <div class="archive-rack" aria-live="polite">${archiveGrid(view, animate && !panel)}</div>
+        </section>
+        ${panel ? `<div class="archive-shade" data-act="${main ? 'archive-shade' : 'cancel-panel'}"></div>
+          <section class="archive-panel right-pane${animate ? ' entering' : ''}" role="dialog" aria-modal="true"
+            aria-label="${main ? '归档详情' : '收藏口袋'}">${detail}</section>` : ''}
+        </div><div class="img-lightbox" hidden></div><div class="toast-bar" hidden></div>`;
+    }
+
+    function searchArchive(input) {
+      const nav = archiveNav;
+      if (!nav.query.trim() && input.value.trim()) nav.priorPage = nav.page;
+      nav.page = input.value.trim() ? 1 : nav.priorPage;
+      nav.query = input.value;
+      const view = archiveView();
+      input.nextElementSibling.hidden = !nav.query;
+      wrapEl.querySelector('.archive .controls').innerHTML = archiveBar(view);
+      wrapEl.querySelector('.archive-rack').innerHTML = archiveGrid(view, false);
+      applyProtectionUi();
+    }
+
+    async function navigateArchive(action, value, id) {
+      if (state.filter !== 'done' || state.rightMode !== 'detail') return;
+      const nav = archiveNav;
+      const from = state.selectedId;
+      if (from && !['dismiss','shade','move'].includes(action)) return;
+      if (from && state.dirtyNote && !await finishSearchEdit()) return;
+      if (state.selectedId !== from || state.filter !== 'done') return;
+      const view = archiveView();
+      if (action === 'open') {
+        if (!view.rows.some(r => r.task.id === id)) return;
+        state.selectedId = id;
+      } else if (action === 'move') {
+        const target = view.rows.findIndex(row => row.task.id === id);
+        if (!from || target < 0) return;
+        nav.page = Math.floor(target / ARCHIVE_PAGE_SIZE) + 1;
+        state.selectedId = view.rows[target].task.id;
+      } else if (action === 'dismiss' || action === 'shade') {
+        state.selectedId = null;
+      } else if (action === 'page') {
+        nav.page = Math.max(1, Math.min(view.pages, Number(value)));
+      } else if (action === 'folder') {
+        if (view.parent) {
+          nav.inner = value;
+          nav.groupPage = nav.page;
+        } else {
+          nav.outer = value;
+          nav.shelfPage = nav.page;
+          nav.by = 'month';
+        }
+        nav.page = 1;
+      } else if (action === 'parent') {
+        nav.inner = null;
+        nav.page = nav.groupPage;
+      } else if (action === 'by') {
+        nav.by = value;
+        nav.inner = null;
+        nav.page = 1;
+      } else if (action === 'clear') {
+        const input = wrapEl.querySelector('.archive-search');
+        input.value = '';
+        searchArchive(input);
+        input.focus();
+        return;
+      } else if (['root','mode','year'].includes(action)) {
+        nav.page = action === 'root' ? nav.shelfPage : 1;
+        nav.inner = nav.outer = null;
+        if (action === 'mode') nav.mode = value;
+        if (action === 'year') nav.year = value;
+      } else return;
+      renderBody(action !== 'move' && !from);
+      if (state.selectedId) {
+        wrapEl.querySelector('[data-act="archive-dismiss"]')?.focus({preventScroll:true});
+      } else if (from) {
+        wrapEl.querySelector(`.archive-card[data-id="${CSS.escape(from)}"]`)?.focus({preventScroll:true});
+      }
+    }
+
     function shownTasks() {
       const all = state.snapshot.tasks || [];
       let list = all.filter((t) => (state.filter === 'done' ? t.done : !t.done));
@@ -2084,7 +2626,7 @@
       saveRatio(e.target.parentElement, sizeFor(e.target, height));
     });
 
-    function renderDetailPane(t) {
+    function renderDetailPane(t, archiveNeighbor = null) {
       if (!t) {
         return `
           <div class="detail-pane">
@@ -2121,7 +2663,7 @@
       return `
         <div class="detail-pane">
           <header class="detail-top">
-            ${!state.zoom
+              ${!state.zoom && !archiveNeighbor
               ? `<button class="back-btn" data-act="back">${ic('back')}返回列表</button>`
               : `<span class="meta-crumb">
                   <span>${esc(t.category)} · ${esc(t.author || '收藏')}</span>
@@ -2133,7 +2675,8 @@
                 ${ic('sparkle')}${t.aiStatus === 'summarizing' ? '总结中…' : 'AI 深度展开'}
               </button>
               <button class="icon-mini" data-act="delete-task" data-id="${esc(t.id)}" title="删除此条任务">${ic('trash')}</button>
-              ${state.zoom ? renderTopWindowTools() : ''}
+                ${archiveNeighbor ? archiveButton('dismiss', '', ic('close'), 'icon-mini close-detail',
+                  'aria-label="收起详情" title="收起详情（Esc）"') : state.zoom ? renderTopWindowTools() : ''}
             </div>
           </header>
 
@@ -2202,6 +2745,8 @@
           </div>
 
           <footer class="detail-actions">
+              ${archiveNeighbor ? archiveButton('move', -1, ic('back') + '上篇', 'readstep', archiveNeighbor(-1)) +
+                archiveButton('move', 1, '下篇' + ic('close'), 'readstep', archiveNeighbor(1)) : ''}
             ${t.done
               ? `<button class="cta-btn" data-act="restore" data-id="${esc(t.id)}">${ic('undo')}恢复至待处理</button>`
               : `<button class="ghost-pill" data-act="later" data-id="${esc(t.id)}">稍后再看</button>
@@ -2333,13 +2878,82 @@
         </div>`;
     }
 
+    let modelRefreshId = 0;
+    let refreshingModels = false;
+    let modelRefreshFailed = false;
+
+    function renderModelPicker() {
+      const ai = state.ai;
+      const provider = ai.providers?.find(p => p.id === ai.activeProvider);
+      if (!provider) return '';
+      const codex = provider.id === 'openai-codex';
+      const canRefresh = codex && provider.connected;
+      const empty = !provider.models?.length;
+      if (empty && !canRefresh) return '';
+      const missing = codex && ai.activeModelId && !provider.models.some(m => m.id === ai.activeModelId);
+      let hint = '';
+      if (canRefresh) {
+        if (refreshingModels) hint = '正在读取当前订阅的模型…';
+        else if (modelRefreshFailed) hint = '刷新失败，已保留原选择。请检查网络或授权后重试。';
+        else if (empty) hint = '当前订阅暂无可用的对话模型，已保留原选择。请稍后刷新。';
+        else if (provider.fromSubscription) hint = missing
+          ? '当前订阅列表里没有原型号，请重新选择模型。'
+          : '已按当前订阅更新，切换模型后将用于后续总结。';
+        else hint = '当前显示内置列表，可刷新查看订阅提供的模型。';
+      }
+      return `<div class="field-group">
+        <span class="field-label">
+          <label for="ai-model-id">当前默认模型 (${esc(provider.id)})</label>
+          ${canRefresh ? `<button type="button" class="text-link-mini" data-act="refresh-codex-models" ${refreshingModels ? 'disabled' : ''}>${refreshingModels ? '刷新中…' : '刷新模型'}</button>` : ''}
+        </span>
+        <select id="ai-model-id" class="select-input ai-model-select" ${empty || (canRefresh && refreshingModels) ? 'disabled' : ''}>
+          <option value="">${empty ? '暂无可用模型' : '自动选择推荐模型 (' + esc(provider.recommendedModel || provider.models[0].id) + ')'}</option>
+          ${missing ? `<option selected disabled value="${esc(ai.activeModelId)}">${esc(ai.activeModelId)}（原选择）</option>` : ''}
+          ${provider.models.map(m => `<option value="${esc(m.id)}" ${ai.activeModelId === m.id ? 'selected' : ''}>${esc(m.id)} — ${esc(m.name)}</option>`).join('')}
+        </select>
+        ${hint ? `<span class="prov-sub model-catalog-status" role="status">${esc(hint)}</span>` : ''}
+      </div>`;
+    }
+
+    function redrawModelPicker() {
+      const picker = wrapEl.querySelector('.model-picker');
+      if (!picker) return;
+      // 只刷新模型一栏，保留其它输入框中尚未提交的内容和阅读位置。
+      picker.innerHTML = renderModelPicker();
+      applyProtectionUi();
+    }
+
+    async function refreshCodexModels() {
+      const id = ++modelRefreshId;
+      const active = ai => ai?.mode === 'pi-oauth' && ai.activeProvider === 'openai-codex' && ai.connected;
+      refreshingModels = false;
+      modelRefreshFailed = false;
+      if (!active(state.ai) || isReadOnlyProtected()) return;
+      refreshingModels = true;
+      redrawModelPicker();
+      try {
+        const result = await bridge.refreshCodexModels();
+        const ai = await bridge.getAiStatus();
+        if (id === modelRefreshId && active(ai) && active(state.ai)) {
+          state.ai = ai;
+          modelRefreshFailed = !result.ok;
+        }
+      } catch {
+        if (id === modelRefreshId) modelRefreshFailed = true;
+      } finally {
+        if (id === modelRefreshId) {
+          refreshingModels = false;
+          redrawModelPicker();
+        }
+      }
+    }
+
     function renderAiSettingsPane() {
       const ai = state.ai;
       const dy = state.douyin || {};
       const auth = state.douyinAuth;
       const ep = state.endpoint?.tasksEndpoint || '本地接口和收件箱已暂停';
       const inboxHint = state.endpoint?.inboxDir ? ` · 本地投递目录：${state.endpoint.inboxDir}` : '';
-      const activeProvObj = (ai.providers || []).find((p) => p.id === ai.activeProvider);
 
       const isSyncing = dy.lastStatus === 'syncing';
       const needAuth = dy.lastStatus === 'auth_required';
@@ -2515,15 +3129,7 @@
                   </div>
                 </div>
 
-                ${activeProvObj && activeProvObj.models?.length ? `
-                  <div class="field-group">
-                    <span class="field-label">当前默认模型 (${esc(activeProvObj.id)})</span>
-                    <select class="select-input ai-model-select">
-                      <option value="">自动选择推荐模型 (${esc(activeProvObj.recommendedModel || activeProvObj.models[0]?.id)})</option>
-                      ${activeProvObj.models.map((m) => `<option value="${esc(m.id)}" ${ai.activeModelId === m.id ? 'selected' : ''}>${esc(m.id)} — ${esc(m.name)}</option>`).join('')}
-                    </select>
-                  </div>
-                ` : ''}
+                <div class="model-picker">${renderModelPicker()}</div>
               ` : `
                 <div class="field-group">
                   <span class="field-label">API Base URL（兼容 OpenAI / Ollama / DeepSeek）</span>
@@ -2625,15 +3231,24 @@
       }
     }
 
-    function renderBody() {
-      const list = shownTasks();
+    function renderBody(animateArchive = false) {
+      const archived = state.filter === 'done';
+      const list = archived ? [] : shownTasks();
       const oldNote = wrapEl.querySelector('.note-textarea');
       const oldId = wrapEl.querySelector('[data-act="ai-deep"]')?.dataset.id;
       const oldBody = wrapEl.querySelector('.detail-body');
       const detailTop = oldBody?.scrollTop;
       const noteTop = oldNote?.scrollTop;
       const wasSingleDetail = Boolean(oldNote?.closest('.single-layout'));
-      prepareList(list);
+      if (archived) {
+        rememberList();
+        displayedPlace = null;
+        if (state.selectedId && !state.snapshot.tasks.some(t => t.done && t.id === state.selectedId)) {
+          state.selectedId = null;
+        }
+      } else {
+        prepareList(list);
+      }
       const selected = (state.snapshot.tasks || []).find((t) => t.id === state.selectedId) || null;
       endDivider();
       const reading = wrapEl.querySelector('.detail-reading');
@@ -2658,11 +3273,13 @@
           <button data-act="filter" data-val="done" class="${state.filter === 'done' ? 'on' : ''}">已完成 ${state.snapshot.doneCount || 0}</button>
         </div>`;
 
-      const rightContent = state.rightMode === 'create'
+      const rightContent = archived ? '' : state.rightMode === 'create'
         ? renderCreatorPane()
         : (state.rightMode === 'ai' ? renderAiSettingsPane() : renderDetailPane(selected));
 
-      if (state.zoom) {
+      if (archived) {
+        wrapEl.innerHTML = renderArchive({ filterCapsule, envBadgeHtml, aiConnected, aiLabel, selected, animate:animateArchive === true });
+      } else if (state.zoom) {
         wrapEl.innerHTML = `
           ${renderProtectionBanner()}
           <div class="split-layout">
@@ -2688,9 +3305,6 @@
                 <div class="left-sub-bar">
                   ${filterCapsule}
                   <div class="sub-tools">
-                    ${state.filter === 'done' && state.snapshot.doneCount > 0
-                      ? `<button class="text-link-mini" data-act="clear-done">清空归档</button>`
-                      : ''}
                     <button class="icon-mini" data-act="toggle-search" title="关键词搜索">${ic('search')}</button>
                   </div>
                 </div>
@@ -2740,7 +3354,6 @@
               ? rightContent
               : `<div style="padding:10px 16px 0;display:flex;justify-content:space-between;align-items:center;">
                    ${filterCapsule}
-                   ${state.filter === 'done' && state.snapshot.doneCount > 0 ? `<button class="text-link-mini" data-act="clear-done">清空归档</button>` : ''}
                  </div>
                  <div class="rows-scroll single-pad">
                    ${list.length
@@ -2799,6 +3412,10 @@
         return;
       }
 
+      if (act.startsWith('archive-')) {
+        await navigateArchive(act.slice(8), btn.dataset.val, id);
+        return;
+      }
       if (act === 'close') {
         await closeDrawer();
         return;
@@ -2943,6 +3560,7 @@
         await refreshSettingsStatus();
         state.rightMode = 'ai';
         renderBody();
+        void refreshCodexModels();
         return;
       }
       if (act === 'cancel-panel') {
@@ -2960,11 +3578,11 @@
         return;
       }
       if (act === 'filter') {
-        await flushNoteIfDirty();
+        if (!await finishSearchEdit()) return;
         state.filter = btn.dataset.val;
         state.rightMode = 'detail';
         state.selectedId = null;
-        renderBody();
+        renderBody(state.filter === 'done');
         return;
       }
       if (act === 'select') {
@@ -3004,12 +3622,19 @@
       }
       if (act === 'restore') {
         e.stopPropagation();
+        const fromArchive = state.filter === 'done';
+        if (fromArchive && !await finishSearchEdit()) return;
         const targetId = id || state.selectedId || state.undoTaskId;
         if (targetId) {
           state.undoTaskId = null;
           await bridge.setDone(targetId, false);
           state.filter = 'pending';
           state.selectedId = state.zoom ? targetId : null;
+          if (fromArchive) {
+            state.searchQuery = '';
+            renderBody();
+            restoreList(true);
+          }
           showToast('已恢复至待处理');
         }
         return;
@@ -3024,6 +3649,7 @@
       }
       if (act === 'delete-task') {
         if (id) {
+          if (state.filter === 'done' && !await finishSearchEdit()) return;
           await bridge.deleteTask(id);
           if (state.selectedId === id) state.selectedId = null;
           showToast('已删除该条任务');
@@ -3031,6 +3657,7 @@
         return;
       }
       if (act === 'clear-done') {
+        if (!window.confirm('确认清空全部已完成归档？所有已完成任务及其笔记都将被删除。')) return;
         const cnt = await bridge.clearCompleted();
         showToast(`已清空 ${cnt} 条已完成归档`);
         return;
@@ -3202,11 +3829,16 @@
       }
 
       // AI 引擎连接与设置操作
+      if (act === 'refresh-codex-models') {
+        await refreshCodexModels();
+        return;
+      }
       if (act === 'ai-mode') {
         const mode = btn.dataset.mode;
         await bridge.updateSettings({ ai: { mode } });
         state.ai = await bridge.getAiStatus();
         renderBody();
+        void refreshCodexModels();
         return;
       }
       if (act === 'use-provider') {
@@ -3214,6 +3846,7 @@
         await bridge.updateSettings({ ai: { mode: 'pi-oauth', provider: prov, modelId: '' } });
         state.ai = await bridge.getAiStatus();
         renderBody();
+        void refreshCodexModels();
         showToast(`已切换默认模型提供商为 ${prov}`);
         return;
       }
@@ -3228,6 +3861,7 @@
             state.oauthPromptNeeded = false;
             state.ai = await bridge.getAiStatus();
             renderBody();
+            void refreshCodexModels();
           })
           .catch((err) => {
             const rawErr = String(err.message || err);
@@ -3316,9 +3950,17 @@
         return;
       }
       if (e.target.matches('.ai-model-select')) {
-        await bridge.updateSettings({ ai: { modelId: e.target.value } });
-        state.ai = await bridge.getAiStatus();
-        showToast('已更新默认模型');
+        const value = e.target.value;
+        e.target.disabled = true;
+        try {
+          await bridge.updateSettings({ ai: { modelId: value } });
+          state.ai = await bridge.getAiStatus();
+          showToast('已更新默认模型');
+        } catch {
+          showToast('模型选择未确认，请重新打开设置检查');
+        } finally {
+          redrawModelPicker();
+        }
       }
     });
 
@@ -3361,7 +4003,14 @@
       restoreList();
     }
 
+    wrapEl.addEventListener('compositionend', (e) => {
+      if (e.target.matches('.archive-search')) searchArchive(e.target);
+    });
     wrapEl.addEventListener('input', (e) => {
+      if (e.target.matches('.archive-search')) {
+        if (!e.isComposing) searchArchive(e.target);
+        return;
+      }
       if (e.target.matches('.search-input')) {
         updateSearch(e.target);
         return;
@@ -3401,6 +4050,27 @@
           : (state.lightboxIndex + 1) % total;
         renderLightbox();
         return;
+      }
+      if (state.filter === 'done' && state.rightMode === 'detail' && !state.lightboxImages.length) {
+        if (e.isComposing) return;
+        if (e.key === 'Escape') {
+          const action = state.selectedId ? 'dismiss' : archiveNav.query ? 'clear'
+            : archiveNav.inner ? 'parent' : archiveNav.outer ? 'root' : null;
+          if (action) {
+            e.preventDefault();
+            void navigateArchive(action);
+            return;
+          }
+        }
+        const arrows = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+        if (arrows && !e.ctrlKey && !e.metaKey && !e.altKey &&
+            !e.target.closest?.('input,textarea,select,[contenteditable],.detail-split')) {
+          e.preventDefault();
+          const step = e.key === 'ArrowLeft' ? -1 : 1;
+          if (state.selectedId) wrapEl.querySelector(`[data-act="archive-move"][data-val="${step}"]`)?.click();
+          else void navigateArchive('page', archiveNav.page + step);
+          return;
+        }
       }
       if (e.key === 'Escape') {
         if (state.lightboxImages.length > 0) {
@@ -3532,7 +4202,7 @@
       // 避免在用户正在编辑表单或输入笔记时打断光标，仅当无焦点输入或后台完成时安全刷新
       const activeTag = document.activeElement?.tagName;
       // 保存结果可能已不匹配搜索。旧任务写入完成前不能用新结果替换正在编辑的详情。
-      const editingSearchResult = state.dirtyNote && currentNote && state.searchQuery.trim();
+      const editingSearchResult = state.dirtyNote && currentNote && (state.filter === 'done' || state.searchQuery.trim());
       if (!state.isOpen || (editingSearchResult && !protectionChanged)) {
         syncOuterShell();
       } else if (dividerDrag && !protectionChanged) {
@@ -3585,6 +4255,7 @@
       } else if (cmd.action === 'open-ai-settings') {
         await refreshSettingsStatus();
         openDrawer('ai');
+        void refreshCodexModels();
       } else if (cmd.action === 'fullscreen-visibility') {
         state.fsHidden = Boolean(cmd.hidden);
         if (state.fsHidden && state.isOpen && !state.pinned) {

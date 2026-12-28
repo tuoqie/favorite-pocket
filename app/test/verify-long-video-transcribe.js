@@ -1170,16 +1170,22 @@ function isPidAlive(pid) {
   }
 }
 
-function loadSandboxedTranscriberForJobTest(sandboxRoot) {
+function loadSandboxedTranscriberForJobTest(sandboxRoot, inProject = false) {
   const sandboxHome = path.join(sandboxRoot, 'home');
   const sandboxTmp = path.join(sandboxRoot, 'tmp');
-  const execPath = path.join(sandboxRoot, 'portable', 'pocket.exe');
+  const execPath = path.join(sandboxRoot, inProject ? 'release/收藏口袋' : 'portable', 'pocket.exe');
+  if (inProject) {
+    fs.mkdirSync(path.join(sandboxRoot, 'data'));
+    fs.writeFileSync(path.join(sandboxRoot, 'data', 'tasks.json'), '[]');
+  }
   fs.mkdirSync(sandboxHome, { recursive: true });
   fs.mkdirSync(sandboxTmp, { recursive: true });
   fs.mkdirSync(path.dirname(execPath), { recursive: true });
 
   const runtime = {
-    env: {},
+    env: { TEMP: sandboxTmp, TMP: sandboxTmp, TMPDIR: sandboxTmp },
+    pid: process.pid,
+    kill: (pid, signal) => { assert.equal(signal, 0); return process.kill(pid, 0); },
     execPath,
     platform: process.platform,
     versions: { electron: 'simulated' },
@@ -1205,12 +1211,18 @@ function loadSandboxedTranscriberForJobTest(sandboxRoot) {
           targetScript && path.resolve(targetScript).startsWith(path.resolve(sandboxRoot)),
           '仅允许执行本次测试沙盒内的离线脚本'
         );
+        const env = childEnvironment(sandboxRoot);
+        for (const key of ['TEMP', 'TMP', 'TMPDIR']) {
+          const rel = path.relative(sandboxRoot, fs.realpathSync(opts.env[key]));
+          assert.ok(rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+          env[key] = opts.env[key];
+        }
         return childProcess.spawn(
           'python',
           ['-I', '-S', '-B', '-X', 'utf8', ...args],
           {
             cwd: sandboxRoot,
-            env: childEnvironment(sandboxRoot),
+            env,
             windowsHide: true,
             stdio: opts.stdio || ['pipe', 'pipe', 'pipe']
           }
@@ -1259,8 +1271,176 @@ function loadSandboxedTranscriberForJobTest(sandboxRoot) {
     env: runtime.env
   });
   video.setTranscriberEnvConfig(simCfg);
-  return { video, simCfg, sandboxTmp };
+  return { video, simCfg, sandboxTmp, runtime };
 }
+
+test('转写临时媒体跟着安装目录走，子进程使用独立目录，成功和失败都回收', async (t) => {
+  for (const inProject of [false, true]) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pocket-test-asr-安装 目录-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const { video, simCfg, sandboxTmp, runtime } = loadSandboxedTranscriberForJobTest(root, inProject);
+    const base = inProject ? root : path.join(root, 'portable');
+    const expected = path.join(base, 'runtime', 'asr-temp');
+    const image = path.join(base, 'data', 'images', 'keep.png');
+    fs.mkdirSync(path.dirname(image), { recursive: true });
+    fs.writeFileSync(image, 'image');
+    const scriptPath = path.join(root, 'offline.py');
+    fs.writeFileSync(scriptPath, [
+      'import json, os, sys, tempfile',
+      'job = json.load(sys.stdin)',
+      'folder = job["workDir"]',
+      'for name in ("stream.mp4", "seg_001.mp3"):',
+      '    with open(os.path.join(folder, name), "wb") as out: out.write(b"media")',
+      'print(json.dumps(dict(ok=job["model"]=="success", folder=folder, temp=tempfile.gettempdir(),',
+      '    env=[os.environ[k] for k in ("TEMP","TMP","TMPDIR")], media=os.path.getsize(os.path.join(folder,"stream.mp4")))))'
+    ].join('\n'));
+    const jobs = await Promise.all(['success', 'failure'].map(model =>
+      video.runPythonAudioTranscribe({ scriptPath, envConfig: simCfg, model })));
+    assert.notEqual(jobs[0].folder, jobs[1].folder);
+    for (const [i, job] of jobs.entries()) {
+      assert.equal(job.ok, i === 0);
+      assert.equal(job.media, 5);
+      assert.equal(path.dirname(job.folder), expected);
+      assert.equal(job.temp, job.folder);
+      assert.ok(job.env.every(dir => dir === job.folder));
+      assert.equal(fs.existsSync(job.folder), false);
+    }
+    assert.deepEqual(runtime.env, { TEMP: sandboxTmp, TMP: sandboxTmp, TMPDIR: sandboxTmp });
+    assert.deepEqual(fs.readdirSync(sandboxTmp), []);
+    assert.equal(fs.readFileSync(image, 'utf8'), 'image');
+  }
+});
+
+test('转写临时目录不可用或被重定向时不启动下载，不借用系统盘，也不碰链接目标', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pocket-test-asr-boundary-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { video, simCfg, sandboxTmp } = loadSandboxedTranscriberForJobTest(root, true);
+  const runtimeDir = path.join(root, 'runtime');
+  const target = path.join(root, 'data');
+  const scriptPath = path.join(root, 'must-not-run.py');
+  fs.writeFileSync(scriptPath, 'open("unexpected", "w").close()\nprint("{}")');
+  const check = async () => {
+    await assert.rejects(async () => video.runPythonAudioTranscribe({ scriptPath, envConfig: simCfg }), /转写临时目录/);
+    assert.deepEqual(fs.readdirSync(sandboxTmp), []);
+    assert.deepEqual(fs.readdirSync(target), ['tasks.json']);
+    assert.equal(fs.existsSync(path.join(root, 'unexpected')), false);
+  };
+  fs.writeFileSync(runtimeDir, 'keep');
+  await check();
+  assert.equal(fs.readFileSync(runtimeDir, 'utf8'), 'keep');
+  fs.unlinkSync(runtimeDir);
+  fs.symlinkSync(target, runtimeDir, 'junction');
+  try { await check(); } finally { fs.unlinkSync(runtimeDir); }
+  fs.mkdirSync(runtimeDir);
+  const linked = path.join(runtimeDir, 'asr-temp');
+  fs.symlinkSync(target, linked, 'junction');
+  try { await check(); } finally { fs.unlinkSync(linked); }
+});
+
+test('下次转写只清理已登记且两个进程均退出的遗留媒体，保留未登记、在用和链接目录', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pocket-test-asr-orphans-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { video, simCfg, sandboxTmp } = loadSandboxedTranscriberForJobTest(root, true);
+  const scratch = path.join(root, 'runtime', 'asr-temp');
+  fs.mkdirSync(scratch, { recursive: true });
+  const ended = () => {
+    const proc = childProcess.spawnSync('python', ['-I', '-B', '-S', '-c', 'pass'],
+      { env: childEnvironment(root), cwd: root, windowsHide: true });
+    assert.equal(proc.status, 0);
+    assert.equal(isPidAlive(proc.pid), false);
+    return proc.pid;
+  };
+  const owner = ended();
+  const worker = ended();
+  const marker = '.owner.json';
+  function sample(parent, child, base = scratch) {
+    const dir = fs.mkdtempSync(path.join(base, 'pocket_asr_'));
+    const file = path.join(dir, 'stream.mp4');
+    fs.writeFileSync(file, 'keep');
+    if (parent) fs.writeFileSync(dir + marker,
+      JSON.stringify({ folder: path.basename(dir), owner: parent, worker: child }));
+    fs.utimesSync(dir, 1, 1);
+    return file;
+  }
+  const abandoned = sample(owner, worker);
+  const protectedFiles = [sample(process.pid, worker), sample(owner, process.pid),
+    sample(null, null), sample(owner, worker, sandboxTmp)];
+  const target = path.join(root, 'data');
+  const link = path.join(scratch, 'pocket_asr_123abc');
+  fs.writeFileSync(link + marker, JSON.stringify({ folder: path.basename(link), owner, worker }));
+  fs.symlinkSync(target, link, 'junction');
+  const scriptPath = path.join(root, 'read-owner.py');
+  fs.writeFileSync(scriptPath, [
+    'import json, os, sys',
+    'path = json.load(sys.stdin)["workDir"]',
+    'f = path + ".owner.json"',
+    'print(json.dumps({"worker": os.getpid(), "dir":path, "marker":json.load(open(f)) if os.path.exists(f) else None}))'
+  ].join('\n'));
+  try {
+    const result = await video.runPythonAudioTranscribe({ scriptPath, envConfig: simCfg });
+    assert.equal(fs.existsSync(path.dirname(abandoned)), false);
+    assert.deepEqual(JSON.parse(JSON.stringify(result.marker)), {
+      folder: path.basename(result.dir), owner: process.pid, worker: result.worker
+    });
+    assert.equal(fs.existsSync(result.dir), false);
+    assert.ok(fs.lstatSync(link).isSymbolicLink());
+    assert.equal(fs.readFileSync(path.join(target, 'tasks.json'), 'utf8'), '[]');
+    for (const file of protectedFiles) assert.equal(fs.readFileSync(file, 'utf8'), 'keep');
+  } finally { fs.unlinkSync(link); }
+});
+
+test('媒体被占用且超过即时重试窗口，解除占用并重开后仍可回收', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pocket-test-asr-locked-'));
+  const options = { env: childEnvironment(root), cwd: root, windowsHide: true };
+  const first = loadSandboxedTranscriberForJobTest(root);
+  const worker = path.join(root, 'work.py');
+  const next = path.join(root, 'next.py');
+  const finished = childProcess.spawnSync('python', ['-I', '-S', '-B', '-c', 'pass'], options);
+  assert.equal(finished.status, 0);
+  first.runtime.pid = finished.pid; // 模拟上次运行的主进程已经退出。
+  fs.writeFileSync(worker, [
+    'import json, os, sys, time, shutil',
+    'folder = json.load(sys.stdin)["workDir"]',
+    'audio = os.path.join(folder, "seg_001.mp3")',
+    'with open(audio, "wb") as f: f.write(b"temporary")',
+    'with open("path.json", "w") as f: json.dump(audio, f)',
+    'os.rename("path.json", "ready")',
+    'for _ in range(500):',
+    '    if os.path.exists("locked"): break',
+    '    time.sleep(0.01)',
+    'assert os.path.exists("locked")',
+    'shutil.rmtree(folder, ignore_errors=True)',
+    'print(json.dumps({"ok":True, "audio":audio}))'
+  ].join('\n'));
+  fs.writeFileSync(next, 'import sys\nsys.stdin.read()\nprint(\'{"ok":true}\')');
+  const hold = childProcess.spawn('python', ['-I', '-S', '-B', '-c', [
+    'import json, time, os, sys',
+    'for _ in range(500):',
+    '    if os.path.exists("ready"): break',
+    '    time.sleep(0.01)',
+    'with open(json.load(open("ready")), "rb") as f:',
+    '    open("locked", "w").close()',
+    '    sys.stdin.read()'
+  ].join('\n')], options);
+  const closed = new Promise(resolve => hold.once('close', resolve));
+  t.after(async () => {
+    hold.stdin.end();
+    await closed;
+    fs.rmSync(root, { recursive:true, force:true });
+  });
+  const result = await first.video.runPythonAudioTranscribe({ scriptPath: worker });
+  assert.equal(result.ok, true);
+  if (process.platform === 'win32') {
+    await new Promise(resolve => setTimeout(resolve, 2200));
+    assert.equal(fs.readFileSync(result.audio, 'utf8'), 'temporary');
+  }
+  hold.stdin.end();
+  assert.equal(await closed, 0);
+  const reopened = loadSandboxedTranscriberForJobTest(root);
+  assert.equal((await reopened.video.runPythonAudioTranscribe({ scriptPath: next })).ok, true);
+  assert.equal(fs.existsSync(path.dirname(result.audio)), false, '重开后未回收已释放的音轨目录');
+  assert.deepEqual(fs.readdirSync(path.join(root, 'portable', 'runtime', 'asr-temp')), []);
+});
 
 test('12. 真实 Python→Node 慢下载边界正例：前两路耗 160 秒失败，第三路首个 128 KiB 真写入即上报，越过原第 180 秒仍完成', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pocket-test-py-node-3rd-ok-'));
@@ -2224,9 +2404,10 @@ time.sleep(45)
   recordedDescendantPid = Number(treeInfo.descendantPid);
   const workDir = String(treeInfo.workDir);
 
-  // 触发清理前先验确认：父进程、后代进程均存活，且位于 sandboxTmp 下的 pocket_asr_* 临时目录及文件存在
+  // 触发清理前核对父进程、后代进程和便携版内的临时文件。
   assert.ok(path.basename(workDir).startsWith('pocket_asr_'));
-  assert.ok(path.resolve(workDir).startsWith(path.resolve(sandboxTmp)));
+  assert.equal(path.dirname(workDir), path.join(root, 'portable', 'runtime', 'asr-temp'));
+  assert.deepEqual(fs.readdirSync(sandboxTmp), []);
   assert.equal(isPidAlive(recordedParentPid), true, '清理前父 Python 进程应处于存活状态');
   assert.equal(isPidAlive(recordedDescendantPid), true, '清理前后代子进程应处于存活状态');
   assert.equal(fs.existsSync(path.join(workDir, 'stream.mp4')), true, '清理前临时媒体文件应存在于磁盘');
